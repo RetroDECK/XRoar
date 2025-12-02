@@ -1,6 +1,6 @@
 This is xroar.info, produced by makeinfo version 7.1.1 from xroar.texi.
 
-This manual is for XRoar (version 1.8.2), a Dragon and Tandy 8-bit
+This manual is for XRoar (version 1.10), a Dragon and Tandy 8-bit
 computer emulator.
 
    Copyright © 2025 Ciaran Anscomb.
@@ -15,7 +15,7 @@ File: xroar.info,  Node: Top,  Next: Introduction,  Up: (dir)
 About this manual
 *****************
 
-This manual is for XRoar (version 1.8.2), a Dragon and Tandy 8-bit
+This manual is for XRoar (version 1.10), a Dragon and Tandy 8-bit
 computer emulator.
 
    XRoar is free software; you can redistribute it and/or modify it
@@ -167,14 +167,14 @@ wide variety of platforms.  Emulated hardware includes:
    • DragonDOS, Delta and RS-DOS floppy disk controller cartridges.
    • Orchestra 90-CC stereo sound cartridge.
    • Games Master Cartridge, including the SN76489 sound chip.
-   • Glenside IDE cartridge, with IDE hard disk image support.
+   • Glenside IDE cartridge.
    • NX32 and MOOH RAM expansions, with SPI and SD card image support.
+   • SAMx8 RAM expansion.
 
    Other features include:
 
    • Raw and translated keyboard modes.
-   • Read and write cassette tape images.
-   • Read and write floppy disk images.
+   • Read and write cassette tape, floppy disk and block device images.
    • Becker port for communication with remote servers.
    • Save and load machine snapshots.
    • GDB target for remote debugging.
@@ -197,15 +197,11 @@ File: xroar.info,  Node: Recent changes,  Up: Introduction
 1.1 Recent changes
 ==================
 
-Changes in version 1.8 include:
+Changes in version 1.9 include:
 
-   • HD mounting from drive control dialog.  *Note Drive control::.
-   • New MCX128 cartridge support for MC-10.
-   • CoCo 3 GIME behaviour fixes.
-   • CoCo 3 Monitor detect line asserted when RGB TV input selected.
-   • Becker port latency fixes.
-   • More flexible command-line trap options.  *Note Debugging
-     options::.
+   • SAMx8 support (as a Dragon 64 specified with ‘-ram 512’).
+   • CoCo 3 GIME fixes for issues highlighted by Tim Lindner's test
+     code.
 
    Previous changes in 1.x include:
 
@@ -219,6 +215,8 @@ default behaviour back with ‘-no-disk-write-back’.
 
    RAM organisation selection with ‘-ram-org’, and initialisation
 pattern selection with ‘-ram-init’.
+
+   MCX128 cartridge support for MC-10.
 
    The ‘-ccr simulated’ renderer is replaced with more CPU-intensive
 code that also handles PAL. The old NTSC-only renderer is still
@@ -477,8 +475,8 @@ process should be very familiar.  The following process compiles XRoar
 and installs it into ‘/usr/local’, like most other software built this
 way:
 
-     $ gzip -dc xroar-1.8.2.tar.gz | tar xvf -
-     $ cd xroar-1.8.2
+     $ gzip -dc xroar-1.10.tar.gz | tar xvf -
+     $ cd xroar-1.10
      $ ./configure
      $ make
      $ sudo make install
@@ -655,10 +653,6 @@ Hardware → Hard Reset or by pressing ‘<CTRL>+<SHIFT>+R’.
 dragon64 -cart mydos’.  Specifying ‘-no-machine-cart’ will prevent the
 usual attempt to automatically find a disk controller cartridge for a
 machine.  Specify ‘-cart help’ for a list of profiles.
-
-   There are no cartridges usable with the MC-10/Alice yet (the 16K
-expansion is technically a cartridge, but XRoar currently emulates that
-specially).
 
 
 File: xroar.info,  Node: Running programs,  Next: Cassette tape control,  Prev: Selecting a cartridge,  Up: User interface
@@ -880,7 +874,7 @@ None
 
 Simple (2-bit LUT) 
 
-     Gives a very course 4-colour rendition of NTSC artefact colours
+     Gives a very coarse 4-colour rendition of NTSC artefact colours
      between black & white pixels only.
 
 5-bit LUT 
@@ -1117,9 +1111,12 @@ is not yet emulated by XRoar.
    There are a few more changes to the motherboard than just extra RAM,
 so XRoar treats this as a separate architecture.
 
+   If you specify 512K RAM, the SAMx8 memory expansion is emulated.
+
    Architecture ‘dragon64’.  Built-in machine profiles: ‘dragon64’,
 ‘tano’ (American NTSC version of Dragon 64 by Tano), ‘dragon200e’
-(localised Spanish Dragon 64 from Eurohard).
+(localised Spanish Dragon 64 from Eurohard), ‘dragonx8’ (Dragon 64 with
+SAMx8 fitted).
 
 
 File: xroar.info,  Node: Dragon Professional,  Next: Tandy Colour Computer 1/2,  Prev: Dragon 64,  Up: Machine architectures
@@ -2289,6 +2286,7 @@ FORMAT’             list.
 ‘-gl-filter         Filtering method to use when scaling the screen.
 FILTER’             One of ‘linear’, ‘nearest’ or ‘auto’ (the
                     default).  OpenGL output modules only.
+‘-vo-vsync’         Start with vsync enabled.
 ‘-vo-picture        Initial picture area.  ‘-vo-picture help’ for a
 PICTURE’            list.
 ‘-no-vo-scale-60hz’ Disable vertical scaling for 60Hz video (enabled
@@ -2358,6 +2356,10 @@ as ‘Tetris’ by Ola Eldøy or ‘Donut Dilemma’ by Nick Marentes.
    In the GTK+ and Windows interfaces, View → TV Controls opens a
 control window allowing you to dynamically modify various display
 options.  Pressing ‘<CTRL>+<SHIFT>+V’ will also open this window.
+
+   By default, XRoar does not synchronise rendering with the host
+machine's vertical sync, as this appears to cause audio glitches on some
+platforms.  You can turn this on (where supported) with ‘-vo-vsync’.
 
 
 File: xroar.info,  Node: Audio options,  Next: Debugging options,  Prev: User interface options,  Up: Configuring XRoar
@@ -2855,86 +2857,86 @@ Extension      Description
 
 
 Tag Table:
-Node: Top327
-Node: Introduction3039
-Node: Recent changes4554
-Node: Getting started6610
-Node: Prerequisites6946
-Node: Getting started under Linux/Unix8721
-Node: Getting started under Windows10747
-Ref: Getting started under Windows-Footnote-113012
-Node: Getting started under Mac OS X+13358
-Node: Building from source15025
-Node: The command line17380
-Node: Troubleshooting18570
-Node: User interface20514
-Node: Selecting a machine21970
-Node: Selecting a cartridge22534
-Node: Running programs23611
-Node: Cassette tape control26648
-Node: Drive control28439
-Node: Video options29922
-Node: TV input30378
-Node: Composite rendering31145
-Node: TV controls32310
-Node: Keyboard layout35357
-Node: Printer control36637
-Node: Emulated hardware37519
-Node: Machine architectures38082
-Node: Dragon 3238725
-Node: Dragon 6439370
-Node: Dragon Professional40069
-Node: Tandy Colour Computer 1/240755
-Node: Tandy MC-1041460
-Node: Matra & Hachette Alice42046
-Node: Tandy Deluxe Colour Computer42592
-Node: Tandy Colour Computer 343257
-Node: Cartridge types44410
-Node: DragonDOS45054
-Node: Delta45423
-Node: RS-DOS45749
-Node: Glenside IDE controller46199
-Node: NX32 and MOOH cartridges47196
-Node: Games Master Cartridge47898
-Node: Orchestra 90-CC sound cartridge48513
-Node: Multi-Pak Interface49034
-Node: MC-10 MCX128 memory expansion50181
-Node: Keyboard50572
-Node: Joysticks52470
-Node: Printers55477
-Node: Storage media56816
-Node: Cassettes57340
-Node: Tape image file formats57929
-Node: Input and Output tapes59163
-Node: Remote motor control59895
-Node: Floppy disks60495
-Node: Hard disks61559
-Node: Configuring XRoar63076
-Node: Startup options67396
-Node: Machine options68017
-Node: Cartridge options72213
-Node: Becker port options74945
-Node: Cassette options76141
-Node: Floppy disk options78781
-Node: Hard disk options80229
-Node: Keyboard options80474
-Node: Joystick options82456
-Node: Gamepad mapping85270
-Node: Printer options87268
-Node: File options87530
-Node: Firmware ROM image options88505
-Node: User interface options89078
-Node: Audio options93868
-Node: Debugging options96218
-Node: Other options100990
-Node: Files101610
-Node: Snapshots102451
-Node: Screenshots103234
-Node: Binary files103468
-Node: Firmware ROM images104045
-Node: Acknowledgements107939
-Node: Keyboard shortcuts110083
-Node: File formats112244
+Node: Top326
+Node: Introduction3037
+Node: Recent changes4534
+Node: Getting started6441
+Node: Prerequisites6777
+Node: Getting started under Linux/Unix8552
+Node: Getting started under Windows10578
+Ref: Getting started under Windows-Footnote-112843
+Node: Getting started under Mac OS X+13189
+Node: Building from source14856
+Node: The command line17209
+Node: Troubleshooting18399
+Node: User interface20343
+Node: Selecting a machine21799
+Node: Selecting a cartridge22363
+Node: Running programs23287
+Node: Cassette tape control26324
+Node: Drive control28115
+Node: Video options29598
+Node: TV input30054
+Node: Composite rendering30821
+Node: TV controls31986
+Node: Keyboard layout35033
+Node: Printer control36313
+Node: Emulated hardware37195
+Node: Machine architectures37758
+Node: Dragon 3238401
+Node: Dragon 6439046
+Node: Dragon Professional39860
+Node: Tandy Colour Computer 1/240546
+Node: Tandy MC-1041251
+Node: Matra & Hachette Alice41837
+Node: Tandy Deluxe Colour Computer42383
+Node: Tandy Colour Computer 343048
+Node: Cartridge types44201
+Node: DragonDOS44845
+Node: Delta45214
+Node: RS-DOS45540
+Node: Glenside IDE controller45990
+Node: NX32 and MOOH cartridges46987
+Node: Games Master Cartridge47689
+Node: Orchestra 90-CC sound cartridge48304
+Node: Multi-Pak Interface48825
+Node: MC-10 MCX128 memory expansion49972
+Node: Keyboard50363
+Node: Joysticks52261
+Node: Printers55268
+Node: Storage media56607
+Node: Cassettes57131
+Node: Tape image file formats57720
+Node: Input and Output tapes58954
+Node: Remote motor control59686
+Node: Floppy disks60286
+Node: Hard disks61350
+Node: Configuring XRoar62867
+Node: Startup options67187
+Node: Machine options67808
+Node: Cartridge options72004
+Node: Becker port options74736
+Node: Cassette options75932
+Node: Floppy disk options78572
+Node: Hard disk options80020
+Node: Keyboard options80265
+Node: Joystick options82247
+Node: Gamepad mapping85061
+Node: Printer options87059
+Node: File options87321
+Node: Firmware ROM image options88296
+Node: User interface options88869
+Node: Audio options93922
+Node: Debugging options96272
+Node: Other options101044
+Node: Files101664
+Node: Snapshots102505
+Node: Screenshots103288
+Node: Binary files103522
+Node: Firmware ROM images104099
+Node: Acknowledgements107993
+Node: Keyboard shortcuts110137
+Node: File formats112298
 
 End Tag Table
 

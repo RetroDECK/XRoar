@@ -107,8 +107,7 @@ static void ram_free(struct part *p) {
 
 	if (ram->d) {
 		for (unsigned i = 0; i < ram->nbanks; i++) {
-			if (ram->d[i])
-				free(ram->d[i]);
+			free(ram->d[i]);
 		}
 		free(ram->d);
 	}
@@ -281,6 +280,7 @@ void ram_clear(struct ram *ram, int method) {
 		tst = 0;
 	}
 	if (method == ram_init_set) {
+		val = 0xff;
 		tst = 0;
 	}
 

@@ -237,6 +237,7 @@ struct private_cfg {
 		int frameskip;
 		int ccr;
 		int gl_filter;
+		int vsync;
 		_Bool vdg_inverted_text;
 		int picture;
 		_Bool ntsc_scaling;
@@ -438,6 +439,12 @@ static char const * const default_config[] = {
 	"ext-charset @dragon200e_charset",
 	"tv-type pal",
 	"ram 64",
+	// Dragon 64 with SAMx8
+	"machine dragonx8",
+	"machine-desc 'Dragon 64 + SAMx8 (512K)'",
+	"machine-arch dragon64",
+	"tv-type pal",
+	"ram 512",
 	// CoCo
 	"machine coco",
 	"machine-desc 'Tandy CoCo (PAL)'",
@@ -517,6 +524,14 @@ static char const * const default_config[] = {
 	"extbas @mx1600ext",
 	"tv-type pal-m",
 	"ram 64",
+	// Prológica CP-400
+	"machine cp400",
+	"machine-desc 'Prológica CP-400'",
+	"machine-arch coco",
+	"bas @cp400",
+	"extbas @cp400ext",
+	"tv-type pal-m",
+	"ram 64",
 #endif
 
 #ifdef WANT_MACHINE_ARCH_MC10
@@ -558,6 +573,11 @@ static char const * const default_config[] = {
 	"cart-rom @rsdos_becker",
 	"cart-becker",
 #endif
+	// CP450
+	"cart cp450",
+	"cart-desc 'Prológica CP-450'",
+	"cart-type rsdos",
+	"cart-rom @cp450",
 	// Games Master Cartridge
 	"cart gmc",
 	"cart-desc 'Games Master Cartridge'",
@@ -658,6 +678,9 @@ static char const * const default_config[] = {
 	// MX-1600 and zephyr-patched version
 	"romlist mx1600=mx1600bas,mx1600bas_zephyr",
 	"romlist mx1600ext=mx1600extbas",
+	// CP-400
+	"romlist cp400=cp400bas",
+	"romlist cp400ext=cp400ext",
 #endif
 
 #ifdef WANT_MACHINE_ARCH_COCO3
@@ -683,6 +706,7 @@ static char const * const default_config[] = {
 	"romlist dragondos_compat=@dosplus,@superdos,@dragondos,@cumana",
 	// RSDOS
 	"romlist rsdos=disk11,disk10",
+	"romlist cp450=cp450dsk,@rsdos",
 	// Delta
 	"romlist delta=delta2,delta1a,delta19,delta,deltados,'Premier Micros - DeltaDOS'",
 #ifndef HAVE_WASM
@@ -722,11 +746,13 @@ static char const * const default_config[] = {
 	"crclist bas12=0x54368805",
 	"crclist bas13=0xd8f4d15e",
 	"crclist mx1600=0xd918156e,0xd11b1c96",  // 2nd is zephyr-patched
-	"crclist coco=@bas13,@bas12,@bas11,@bas10,@mx1600",
+	"crclist cp400=0x0b2903d4",
+	"crclist coco=@bas13,@bas12,@bas11,@bas10,@mx1600,@cp400",
 	"crclist extbas10=0xe031d076,0x6111a086",  // 2nd is corrupt dump
 	"crclist extbas11=0xa82a6254",
 	"crclist mx1600ext=0x322a3d58",
-	"crclist cocoext=@extbas11,@extbas10,@mx1600ext",
+	"crclist cp400ext=0x114accbc",
+	"crclist cocoext=@extbas11,@extbas10,@mx1600ext,@cp400ext",
 	"crclist coco_combined=@mx1600",
 	"crclist deluxecoco=0x1cce231e",
 #endif
@@ -1099,9 +1125,7 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 
 	// If any cart still configured, make it default for machine.
 	if (selected_cart_config) {
-		if (xroar.machine_config->default_cart) {
-			free(xroar.machine_config->default_cart);
-		}
+		free(xroar.machine_config->default_cart);
 		xroar.machine_config->default_cart = xstrdup(selected_cart_config->name);
 	}
 
@@ -1110,6 +1134,8 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 	// Initialise everything
 
 	event_current_tick = 0;
+	xroar.ui_events = event_list_new();
+	xroar.machine_events = event_list_new();
 
 #ifdef LOGGING
 #ifndef HAVE_WASM
@@ -1251,6 +1277,7 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 
 	ui_update_state(-1, ui_tag_cmp_colour_killer, private_cfg.vo.colour_killer, NULL);
 	ui_update_state(-1, ui_tag_gl_filter, private_cfg.vo.gl_filter, NULL);
+	ui_update_state(-1, ui_tag_vsync, private_cfg.vo.vsync, NULL);
 	ui_update_state(-1, ui_tag_picture, private_cfg.vo.picture, NULL);
 	ui_update_state(-1, ui_tag_fullscreen, private_cfg.vo.fullscreen, NULL);
 	ui_update_state(-1, ui_tag_ntsc_scaling, private_cfg.vo.ntsc_scaling, NULL);
@@ -1360,7 +1387,7 @@ void xroar_init_finish(void) {
 
 		// Binaries - delay loading by 2s
 		if (private_cfg.file.binaries) {
-			event_queue_auto(&UI_EVENT_LIST, DELEGATE_AS0(void, do_load_binaries, NULL), EVENT_MS(2000));
+			event_queue_auto(UI_EVENT_LIST, DELEGATE_AS0(void, do_load_binaries, NULL), EVENT_MS(2000));
 		}
 	}
 
@@ -1434,12 +1461,12 @@ void xroar_shutdown(void) {
 	romlist_shutdown();
 	crclist_shutdown();
 	for (unsigned i = 0; i < JOYSTICK_NUM_AXES; i++) {
-		if (private_cfg.joy.axis[i])
-			free(private_cfg.joy.axis[i]);
+		free(private_cfg.joy.axis[i]);
+		private_cfg.joy.axis[i] = NULL;
 	}
 	for (unsigned i = 0; i < JOYSTICK_NUM_BUTTONS; i++) {
-		if (private_cfg.joy.button[i])
-			free(private_cfg.joy.button[i]);
+		free(private_cfg.joy.button[i]);
+		private_cfg.joy.button[i] = NULL;
 	}
 	vdrive_interface_free(xroar.vdrive_interface);
 	tape_interface_free(xroar.tape_interface);
@@ -1560,7 +1587,7 @@ void xroar_save_config_file(void) {
  */
 
 void xroar_run(int ncycles) {
-	event_run_queue(&UI_EVENT_LIST);
+	event_run_queue(UI_EVENT_LIST, 0);
 	if (!xroar.machine)
 		return;
 	switch (xroar.machine->run(xroar.machine, ncycles)) {
@@ -1719,7 +1746,7 @@ static void handle_timeout_event(void *sptr) {
 		}
 		timeout->event.at_tick = event_current_tick + timeout->cycles;
 	}
-	event_queue(&MACHINE_EVENT_LIST, &timeout->event);
+	event_queue(&timeout->event);
 }
 
 /* Configure a timeout (period after which emulator will exit). */
@@ -1731,7 +1758,7 @@ struct xroar_timeout *xroar_set_timeout(char const *timestring) {
 		timeout = xmalloc(sizeof(*timeout));
 		timeout->seconds = (int)t;
 		timeout->cycles = EVENT_S(t - timeout->seconds);
-		event_init(&timeout->event, DELEGATE_AS0(void, handle_timeout_event, timeout));
+		event_init(&timeout->event, MACHINE_EVENT_LIST, DELEGATE_AS0(void, handle_timeout_event, timeout));
 		/* handler can set up the first call for us... */
 		timeout->seconds++;
 		handle_timeout_event(timeout);
@@ -1832,10 +1859,8 @@ void xroar_insert_hd_file(int drive, const char *filename) {
 	if (drive < 0 || drive > 1) {
 		return;
 	}
-	if (private_cfg.file.hd[drive]) {
-		free(private_cfg.file.hd[drive]);
-		private_cfg.file.hd[drive] = NULL;
-	}
+	free(private_cfg.file.hd[drive]);
+	private_cfg.file.hd[drive] = NULL;
 	if (filename) {
 		private_cfg.file.hd[drive] = xstrdup(filename);
 	}
@@ -2017,9 +2042,7 @@ static void xroar_ui_set_print_file(void *sptr, int tag, void *smsg) {
 		return;
 	}
 	char *new_file = uimsg->data ? xstrdup((const char *)uimsg->data) : NULL;
-	if (private_cfg.printer.file) {
-		free(private_cfg.printer.file);
-	}
+	free(private_cfg.printer.file);
 	private_cfg.printer.file = new_file;
 	uimsg->data = new_file;
 }
@@ -2032,9 +2055,7 @@ static void xroar_ui_set_print_pipe(void *sptr, int tag, void *smsg) {
 		return;
 	}
 	char *new_pipe = uimsg->data ? xstrdup((const char *)uimsg->data) : NULL;
-	if (private_cfg.printer.pipe) {
-		free(private_cfg.printer.pipe);
-	}
+	free(private_cfg.printer.pipe);
 	private_cfg.printer.pipe = new_pipe;
 	uimsg->data = new_pipe;
 }
@@ -2273,9 +2294,7 @@ static void xroar_ui_set_cartridge(void *sptr, int tag, void *smsg) {
 		// storing the config between sessions?
 		if (c) {
 			mc->cart_enabled = 1;
-			if (mc->default_cart) {
-				free(mc->default_cart);
-			}
+			free(mc->default_cart);
 			mc->default_cart = xstrdup(cc->name);
 
 			// Create and attach the cart
@@ -2366,9 +2385,7 @@ void xroar_screenshot(void) {
 /* Helper functions used by configuration */
 
 static void set_default_machine(const char *name) {
-	if (private_cfg.default_machine) {
-		free(private_cfg.default_machine);
-	}
+	free(private_cfg.default_machine);
 	private_cfg.default_machine = xstrdup(name);
 }
 
@@ -2390,9 +2407,7 @@ static void set_machine(const char *name) {
 
 	if (xroar.machine_config) {
 		if (private_cfg.machine.arch) {
-			if (xroar.machine_config->architecture) {
-				free(xroar.machine_config->architecture);
-			}
+			free(xroar.machine_config->architecture);
 			xroar.machine_config->architecture = private_cfg.machine.arch;
 			private_cfg.machine.arch = NULL;
 		}
@@ -2405,9 +2420,7 @@ static void set_machine(const char *name) {
 			private_cfg.machine.cpu = ANY_AUTO;
 		}
 		if (private_cfg.machine.description) {
-			if (xroar.machine_config->description) {
-				free(xroar.machine_config->description);
-			}
+			free(xroar.machine_config->description);
 			xroar.machine_config->description = private_cfg.machine.description;
 			private_cfg.machine.description = NULL;
 		}
@@ -2423,9 +2436,7 @@ static void set_machine(const char *name) {
 		}
 #endif
 		if (private_cfg.machine.palette) {
-			if (xroar.machine_config->vdg_palette) {
-				free(xroar.machine_config->vdg_palette);
-			}
+			free(xroar.machine_config->vdg_palette);
 			xroar.machine_config->vdg_palette = private_cfg.machine.palette;
 			private_cfg.machine.palette = NULL;
 		}
@@ -2457,44 +2468,34 @@ static void set_machine(const char *name) {
 		if (private_cfg.machine.bas_dfn) {
 			private_cfg.machine.bas_dfn = 0;
 			xroar.machine_config->bas_dfn = 1;
-			if (xroar.machine_config->bas_rom) {
-				free(xroar.machine_config->bas_rom);
-			}
+			free(xroar.machine_config->bas_rom);
 			xroar.machine_config->bas_rom = private_cfg.machine.bas;
 			private_cfg.machine.bas = NULL;
 		}
 		if (private_cfg.machine.extbas_dfn) {
 			private_cfg.machine.extbas_dfn = 0;
 			xroar.machine_config->extbas_dfn = 1;
-			if (xroar.machine_config->extbas_rom) {
-				free(xroar.machine_config->extbas_rom);
-			}
+			free(xroar.machine_config->extbas_rom);
 			xroar.machine_config->extbas_rom = private_cfg.machine.extbas;
 			private_cfg.machine.extbas = NULL;
 		}
 		if (private_cfg.machine.altbas_dfn) {
 			private_cfg.machine.altbas_dfn = 0;
 			xroar.machine_config->altbas_dfn = 1;
-			if (xroar.machine_config->altbas_rom) {
-				free(xroar.machine_config->altbas_rom);
-			}
+			free(xroar.machine_config->altbas_rom);
 			xroar.machine_config->altbas_rom = private_cfg.machine.altbas;
 			private_cfg.machine.altbas = NULL;
 		}
 		if (private_cfg.machine.ext_charset_dfn) {
 			private_cfg.machine.ext_charset_dfn = 0;
-			if (xroar.machine_config->ext_charset_rom) {
-				free(xroar.machine_config->ext_charset_rom);
-			}
+			free(xroar.machine_config->ext_charset_rom);
 			xroar.machine_config->ext_charset_rom = private_cfg.machine.ext_charset;
 			private_cfg.machine.ext_charset = NULL;
 		}
 		if (private_cfg.machine.cart_dfn) {
 			private_cfg.machine.cart_dfn = 0;
 			xroar.machine_config->default_cart_dfn = 1;
-			if (xroar.machine_config->default_cart) {
-				free(xroar.machine_config->default_cart);
-			}
+			free(xroar.machine_config->default_cart);
 			xroar.machine_config->default_cart = private_cfg.machine.cart;
 			private_cfg.machine.cart = NULL;
 		}
@@ -2538,34 +2539,26 @@ static void set_cart(const char *name) {
 	}
 	if (cc) {
 		if (private_cfg.cart.description) {
-			if (cc->description) {
-				free(cc->description);
-			}
+			free(cc->description);
 			cc->description = private_cfg.cart.description;
 			private_cfg.cart.description = NULL;
 		}
 		if (private_cfg.cart.type) {
-			if (cc->type) {
-				free(cc->type);
-			}
+			free(cc->type);
 			cc->type = private_cfg.cart.type;
 			private_cfg.cart.type = NULL;
 		}
 		if (private_cfg.cart.rom_dfn) {
 			private_cfg.cart.rom_dfn = 0;
 			cc->rom_dfn = 1;
-			if (cc->rom) {
-				free(cc->rom);
-			}
+			free(cc->rom);
 			cc->rom = private_cfg.cart.rom;
 			private_cfg.cart.rom = NULL;
 		}
 		if (private_cfg.cart.rom2_dfn) {
 			private_cfg.cart.rom2_dfn = 0;
 			cc->rom2_dfn = 1;
-			if (cc->rom2) {
-				free(cc->rom2);
-			}
+			free(cc->rom2);
 			cc->rom2 = private_cfg.cart.rom2;
 			private_cfg.cart.rom2 = NULL;
 		}
@@ -2583,9 +2576,7 @@ static void set_cart(const char *name) {
 		}
 		for (unsigned i = 0; i < 4; i++) {
 			if (private_cfg.cart.mpi.slot_cart_name[i]) {
-				if (cc->mpi.slot_cart_name[i]) {
-					free(cc->mpi.slot_cart_name[i]);
-				}
+				free(cc->mpi.slot_cart_name[i]);
 				cc->mpi.slot_cart_name[i] = private_cfg.cart.mpi.slot_cart_name[i];
 				private_cfg.cart.mpi.slot_cart_name[i] = NULL;
 			}
@@ -2727,9 +2718,7 @@ static void cfg_mpi_load_cart(const char *arg) {
 	if (slot < 0 || slot > 3) {
 		LOG_MOD_WARN("xroar", "MPI: invalid slot '%d'\n", slot);
 	} else {
-		if (private_cfg.cart.mpi.slot_cart_name[slot]) {
-			free(private_cfg.cart.mpi.slot_cart_name[slot]);
-		}
+		free(private_cfg.cart.mpi.slot_cart_name[slot]);
 		private_cfg.cart.mpi.slot_cart_name[slot] = xstrdup(tmp);
 	}
 	slot++;
@@ -2772,24 +2761,20 @@ static void set_joystick(const char *name) {
 	// Apply any config to the current joystick config.
 	if (cur_joy_config) {
 		if (private_cfg.joy.description) {
-			if (cur_joy_config->description) {
-				free(cur_joy_config->description);
-			}
+			free(cur_joy_config->description);
 			cur_joy_config->description = private_cfg.joy.description;
 			private_cfg.joy.description = NULL;
 		}
 		for (unsigned i = 0; i < JOYSTICK_NUM_AXES; i++) {
 			if (private_cfg.joy.axis[i]) {
-				if (cur_joy_config->axis_specs[i])
-					free(cur_joy_config->axis_specs[i]);
+				free(cur_joy_config->axis_specs[i]);
 				cur_joy_config->axis_specs[i] = private_cfg.joy.axis[i];
 				private_cfg.joy.axis[i] = NULL;
 			}
 		}
 		for (unsigned i = 0; i < JOYSTICK_NUM_BUTTONS; i++) {
 			if (private_cfg.joy.button[i]) {
-				if (cur_joy_config->button_specs[i])
-					free(cur_joy_config->button_specs[i]);
+				free(cur_joy_config->button_specs[i]);
 				cur_joy_config->button_specs[i] = private_cfg.joy.button[i];
 				private_cfg.joy.button[i] = NULL;
 			}
@@ -3014,16 +2999,12 @@ static void set_trap(const char *cond) {
 			private_cfg.debug.trap_def.count = NULL;
 		}
 		if (private_cfg.debug.trap_def.snap) {
-			if (cur_trap_def->snap) {
-				free(cur_trap_def->snap);
-			}
+			free(cur_trap_def->snap);
 			cur_trap_def->snap = private_cfg.debug.trap_def.snap;
 			private_cfg.debug.trap_def.snap = NULL;
 		}
 		if (private_cfg.debug.trap_def.timeout) {
-			if (cur_trap_def->timeout) {
-				free(cur_trap_def->timeout);
-			}
+			free(cur_trap_def->timeout);
 			cur_trap_def->timeout = private_cfg.debug.trap_def.timeout;
 			private_cfg.debug.trap_def.timeout = NULL;
 		}
@@ -3203,6 +3184,7 @@ static struct xconfig_option const xroar_options[] = {
 	{ XC_SET_INT("fskip", &private_cfg.vo.frameskip) },
 	{ XC_SET_ENUM("ccr", &private_cfg.vo.ccr, vo_cmp_ccr_list) },
 	{ XC_SET_ENUM("gl-filter", &private_cfg.vo.gl_filter, vo_gl_filter_list) },
+	{ XC_SET_BOOL("vo-vsync", &private_cfg.vo.vsync) },
 	{ XC_SET_ENUM("vo-pixel-fmt", &xroar_ui_cfg.vo_cfg.pixel_fmt, vo_pixel_fmt_list) },
 	{ XC_SET_STRING("geometry", &xroar_ui_cfg.vo_cfg.geometry) },
 	{ XC_SET_STRING("g", &xroar_ui_cfg.vo_cfg.geometry) },
@@ -3439,6 +3421,7 @@ static void helptext(void) {
 "  -fskip FRAMES         frameskip (default: 0)\n"
 "  -ccr RENDERER         cross-colour renderer (-ccr help for list)\n"
 "  -gl-filter FILTER     OpenGL texture filter (-gl-filter help for list)\n"
+"  -vo-vsync             start with vsync enabled\n"
 "  -vo-pixel-fmt FMT     pixel format (-vo-pixel-fmt help for list)\n"
 "  -geometry WxH+X+Y     initial emulator geometry\n"
 "  -vo-picture P         initial picture area (-vo-picture help for list)\n"
@@ -3620,6 +3603,7 @@ static void config_print_all(FILE *f, _Bool all) {
 	xroar_cfg_print_int_nz(f, all, "fskip", private_cfg.vo.frameskip);
 	xroar_cfg_print_enum(f, all, "ccr", private_cfg.vo.ccr, VO_CMP_CCR_5BIT, vo_cmp_ccr_list);
 	xroar_cfg_print_enum(f, all, "gl-filter", private_cfg.vo.gl_filter, ANY_AUTO, vo_gl_filter_list);
+	xroar_cfg_print_bool(f, all, "vo-vsync", private_cfg.vo.vsync, 0);
 	xroar_cfg_print_enum(f, all, "vo-pixel-fmt", xroar_ui_cfg.vo_cfg.pixel_fmt, ANY_AUTO, vo_pixel_fmt_list);
 	xroar_cfg_print_string(f, all, "geometry", xroar_ui_cfg.vo_cfg.geometry, NULL);
 	xroar_cfg_print_enum(f, all, "vo-picture", private_cfg.vo.picture, 0, vo_viewport_list);

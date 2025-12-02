@@ -7,6 +7,7 @@ AM_CPPFLAGS = -I$(top_builddir)
 bin_PROGRAMS += xroar
 
 BUILT_SOURCES =
+CLEANFILES =
 
 # Common sources
 
@@ -23,6 +24,7 @@ xroar_SOURCES = \
 	blockdev.c blockdev.h \
 	breakpoint.c breakpoint.h \
 	cart.c cart.h \
+	clock.c clock.h \
 	colourspace.c colourspace.h \
 	crc16.c crc16.h \
 	crc32.c crc32.h \
@@ -108,7 +110,8 @@ endif
 
 if PART_MC6883
 xroar_SOURCES += \
-	mc6883.c mc6883.h
+	mc6883.c mc6883.h \
+	samx8.c
 endif
 
 if PART_TCC1014
@@ -248,6 +251,7 @@ EXTRA_xroar_DEPENDENCIES = \
 	wasm/exported_functions
 endif
 EXTRA_DIST += wasm/exported_functions
+CLEANFILES += xroar.wasm xroar.js
 
 # Common OpenGL support
 
@@ -555,6 +559,3 @@ if FILEREQ_CLI
 xroar_SOURCES += \
 	filereq_cli.c
 endif
-
-clean-local:
-	rm -f xroar.wasm

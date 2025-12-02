@@ -116,7 +116,8 @@ bin_PROGRAMS = xroar$(EXEEXT)
 @PART_MC6847_TRUE@	mc6847/mc6847.c mc6847/mc6847.h
 
 @PART_MC6883_TRUE@am__append_8 = \
-@PART_MC6883_TRUE@	mc6883.c mc6883.h
+@PART_MC6883_TRUE@	mc6883.c mc6883.h \
+@PART_MC6883_TRUE@	samx8.c
 
 @PART_TCC1014_TRUE@am__append_9 = \
 @PART_TCC1014_TRUE@	tcc1014/font-gime.c tcc1014/font-gime.h \
@@ -368,36 +369,37 @@ am__installdirs = "$(DESTDIR)$(bindir)"
 PROGRAMS = $(bin_PROGRAMS)
 am__xroar_SOURCES_DIST = ao.c ao.h auto_kbd.c auto_kbd.h ay891x.c \
 	ay891x.h becker.c becker.h blockdev.c blockdev.h breakpoint.c \
-	breakpoint.h cart.c cart.h colourspace.c colourspace.h crc16.c \
-	crc16.h crc32.c crc32.h crclist.c crclist.h debug_cpu.h dkbd.c \
-	dkbd.h events.c events.h filter.c filter.h fs.c fs.h hexs19.c \
-	hexs19.h hkbd.c hkbd.h hkbd_joystick.c joystick.c joystick.h \
-	keyboard.c keyboard.h logging.c logging.h machine.c machine.h \
-	mc10_cart.c mc10_cart.h messenger.c messenger.h module.c \
-	module.h mos6551.c mos6551.h ntsc.c ntsc.h null/ui_null.c \
-	part.c part.h path.c path.h printer.c printer.h ram.c ram.h \
-	rombank.c rombank.h romlist.c romlist.h screenshot.c \
-	screenshot.h serialise.c serialise.h snapshot.c snapshot.h \
-	sndfile_compat.c sndfile_compat.h sound.c sound.h tape.c \
-	tape.h tape_cas.c tape_sndfile.c ui.c ui.h vdg_palette.c \
-	vdg_palette.h vdisk.c vdisk.h vdrive.c vdrive.h vo.c vo.h \
-	vo_render.c vo_render.h xconfig.c xconfig.h xroar.c xroar.h \
-	dragon.c coco3.c mc10.c mc6801/mc6801.c mc6801/mc6801.h \
-	mc6809/hd6309.c mc6809/hd6309.h mc6809/mc6809.c \
-	mc6809/mc6809.h mc6821.c mc6821.h mc6847/font-6847.c \
-	mc6847/font-6847.h mc6847/font-6847t1.c mc6847/font-6847t1.h \
-	mc6847/mc6847.c mc6847/mc6847.h mc6883.c mc6883.h \
-	tcc1014/font-gime.c tcc1014/font-gime.h tcc1014/tcc1014.c \
-	tcc1014/tcc1014.h deltados.c dragondos.c gmc.c ide.c ide.h \
-	idecart.c idecart.h ikon.c mooh.c mpi.c nx32.c orch90.c \
-	rsdos.c sn76489.c sn76489.h spi65.c spi65.h spi_sdcard.c \
-	wd279x.c wd279x.h mcx128.c main_unix.c x11/hkbd_x11.c \
-	x11/hkbd_x11.h x11/hkbd_x11_keycode_tables.h wasm/wasm.c \
-	wasm/wasm.h wasm/js_wasm.c vo_opengl.c vo_opengl.h \
-	gtk3/about.c gtk3/common.c gtk3/common.h gtk3/dialog.c \
-	gtk3/dialog.h gtk3/drivecontrol.c gtk3/drivecontrol.h \
-	gtk3/event_handlers.c gtk3/event_handlers.h \
-	gtk3/filereq_gtk3.c gtk3/gtk3.gresource.c gtk3/joystick_gtk3.c \
+	breakpoint.h cart.c cart.h clock.c clock.h colourspace.c \
+	colourspace.h crc16.c crc16.h crc32.c crc32.h crclist.c \
+	crclist.h debug_cpu.h dkbd.c dkbd.h events.c events.h filter.c \
+	filter.h fs.c fs.h hexs19.c hexs19.h hkbd.c hkbd.h \
+	hkbd_joystick.c joystick.c joystick.h keyboard.c keyboard.h \
+	logging.c logging.h machine.c machine.h mc10_cart.c \
+	mc10_cart.h messenger.c messenger.h module.c module.h \
+	mos6551.c mos6551.h ntsc.c ntsc.h null/ui_null.c part.c part.h \
+	path.c path.h printer.c printer.h ram.c ram.h rombank.c \
+	rombank.h romlist.c romlist.h screenshot.c screenshot.h \
+	serialise.c serialise.h snapshot.c snapshot.h sndfile_compat.c \
+	sndfile_compat.h sound.c sound.h tape.c tape.h tape_cas.c \
+	tape_sndfile.c ui.c ui.h vdg_palette.c vdg_palette.h vdisk.c \
+	vdisk.h vdrive.c vdrive.h vo.c vo.h vo_render.c vo_render.h \
+	xconfig.c xconfig.h xroar.c xroar.h dragon.c coco3.c mc10.c \
+	mc6801/mc6801.c mc6801/mc6801.h mc6809/hd6309.c \
+	mc6809/hd6309.h mc6809/mc6809.c mc6809/mc6809.h mc6821.c \
+	mc6821.h mc6847/font-6847.c mc6847/font-6847.h \
+	mc6847/font-6847t1.c mc6847/font-6847t1.h mc6847/mc6847.c \
+	mc6847/mc6847.h mc6883.c mc6883.h samx8.c tcc1014/font-gime.c \
+	tcc1014/font-gime.h tcc1014/tcc1014.c tcc1014/tcc1014.h \
+	deltados.c dragondos.c gmc.c ide.c ide.h idecart.c idecart.h \
+	ikon.c mooh.c mpi.c nx32.c orch90.c rsdos.c sn76489.c \
+	sn76489.h spi65.c spi65.h spi_sdcard.c wd279x.c wd279x.h \
+	mcx128.c main_unix.c x11/hkbd_x11.c x11/hkbd_x11.h \
+	x11/hkbd_x11_keycode_tables.h wasm/wasm.c wasm/wasm.h \
+	wasm/js_wasm.c vo_opengl.c vo_opengl.h gtk3/about.c \
+	gtk3/common.c gtk3/common.h gtk3/dialog.c gtk3/dialog.h \
+	gtk3/drivecontrol.c gtk3/drivecontrol.h gtk3/event_handlers.c \
+	gtk3/event_handlers.h gtk3/filereq_gtk3.c \
+	gtk3/gtk3.gresource.c gtk3/joystick_gtk3.c \
 	gtk3/printercontrol.c gtk3/printercontrol.h gtk3/tapecontrol.c \
 	gtk3/tapecontrol.h gtk3/ui_gtk3.c gtk3/video_options.c \
 	gtk3/video_options.h gtk3/vo_gtk3.c gtk2/about.c gtk2/common.c \
@@ -439,7 +441,8 @@ am__dirstamp = $(am__leading_dot)dirstamp
 @PART_MC6847_TRUE@am__objects_7 = mc6847/xroar-font-6847.$(OBJEXT) \
 @PART_MC6847_TRUE@	mc6847/xroar-font-6847t1.$(OBJEXT) \
 @PART_MC6847_TRUE@	mc6847/xroar-mc6847.$(OBJEXT)
-@PART_MC6883_TRUE@am__objects_8 = xroar-mc6883.$(OBJEXT)
+@PART_MC6883_TRUE@am__objects_8 = xroar-mc6883.$(OBJEXT) \
+@PART_MC6883_TRUE@	xroar-samx8.$(OBJEXT)
 @PART_TCC1014_TRUE@am__objects_9 = tcc1014/xroar-font-gime.$(OBJEXT) \
 @PART_TCC1014_TRUE@	tcc1014/xroar-tcc1014.$(OBJEXT)
 @CART_ARCH_DRAGON_TRUE@am__objects_10 = xroar-deltados.$(OBJEXT) \
@@ -525,11 +528,12 @@ am__dirstamp = $(am__leading_dot)dirstamp
 am_xroar_OBJECTS = xroar-ao.$(OBJEXT) xroar-auto_kbd.$(OBJEXT) \
 	xroar-ay891x.$(OBJEXT) xroar-becker.$(OBJEXT) \
 	xroar-blockdev.$(OBJEXT) xroar-breakpoint.$(OBJEXT) \
-	xroar-cart.$(OBJEXT) xroar-colourspace.$(OBJEXT) \
-	xroar-crc16.$(OBJEXT) xroar-crc32.$(OBJEXT) \
-	xroar-crclist.$(OBJEXT) xroar-dkbd.$(OBJEXT) \
-	xroar-events.$(OBJEXT) xroar-filter.$(OBJEXT) \
-	xroar-fs.$(OBJEXT) xroar-hexs19.$(OBJEXT) xroar-hkbd.$(OBJEXT) \
+	xroar-cart.$(OBJEXT) xroar-clock.$(OBJEXT) \
+	xroar-colourspace.$(OBJEXT) xroar-crc16.$(OBJEXT) \
+	xroar-crc32.$(OBJEXT) xroar-crclist.$(OBJEXT) \
+	xroar-dkbd.$(OBJEXT) xroar-events.$(OBJEXT) \
+	xroar-filter.$(OBJEXT) xroar-fs.$(OBJEXT) \
+	xroar-hexs19.$(OBJEXT) xroar-hkbd.$(OBJEXT) \
 	xroar-hkbd_joystick.$(OBJEXT) xroar-joystick.$(OBJEXT) \
 	xroar-keyboard.$(OBJEXT) xroar-logging.$(OBJEXT) \
 	xroar-machine.$(OBJEXT) xroar-mc10_cart.$(OBJEXT) \
@@ -613,29 +617,30 @@ am__depfiles_remade = ./$(DEPDIR)/xroar-ao.Po \
 	./$(DEPDIR)/xroar-auto_kbd.Po ./$(DEPDIR)/xroar-ay891x.Po \
 	./$(DEPDIR)/xroar-becker.Po ./$(DEPDIR)/xroar-blockdev.Po \
 	./$(DEPDIR)/xroar-breakpoint.Po ./$(DEPDIR)/xroar-cart.Po \
-	./$(DEPDIR)/xroar-coco3.Po ./$(DEPDIR)/xroar-colourspace.Po \
-	./$(DEPDIR)/xroar-crc16.Po ./$(DEPDIR)/xroar-crc32.Po \
-	./$(DEPDIR)/xroar-crclist.Po ./$(DEPDIR)/xroar-deltados.Po \
-	./$(DEPDIR)/xroar-dkbd.Po ./$(DEPDIR)/xroar-dragon.Po \
-	./$(DEPDIR)/xroar-dragondos.Po ./$(DEPDIR)/xroar-events.Po \
-	./$(DEPDIR)/xroar-filereq_cli.Po ./$(DEPDIR)/xroar-filter.Po \
-	./$(DEPDIR)/xroar-fs.Po ./$(DEPDIR)/xroar-gdb.Po \
-	./$(DEPDIR)/xroar-gmc.Po ./$(DEPDIR)/xroar-hexs19.Po \
-	./$(DEPDIR)/xroar-hkbd.Po ./$(DEPDIR)/xroar-hkbd_joystick.Po \
-	./$(DEPDIR)/xroar-ide.Po ./$(DEPDIR)/xroar-idecart.Po \
-	./$(DEPDIR)/xroar-ikon.Po ./$(DEPDIR)/xroar-joystick.Po \
-	./$(DEPDIR)/xroar-keyboard.Po ./$(DEPDIR)/xroar-logging.Po \
-	./$(DEPDIR)/xroar-machine.Po ./$(DEPDIR)/xroar-main_unix.Po \
-	./$(DEPDIR)/xroar-mc10.Po ./$(DEPDIR)/xroar-mc10_cart.Po \
-	./$(DEPDIR)/xroar-mc6821.Po ./$(DEPDIR)/xroar-mc6883.Po \
-	./$(DEPDIR)/xroar-mcx128.Po ./$(DEPDIR)/xroar-messenger.Po \
-	./$(DEPDIR)/xroar-module.Po ./$(DEPDIR)/xroar-mooh.Po \
-	./$(DEPDIR)/xroar-mos6551.Po ./$(DEPDIR)/xroar-mpi.Po \
-	./$(DEPDIR)/xroar-ntsc.Po ./$(DEPDIR)/xroar-nx32.Po \
-	./$(DEPDIR)/xroar-orch90.Po ./$(DEPDIR)/xroar-part.Po \
-	./$(DEPDIR)/xroar-path.Po ./$(DEPDIR)/xroar-printer.Po \
-	./$(DEPDIR)/xroar-ram.Po ./$(DEPDIR)/xroar-rombank.Po \
-	./$(DEPDIR)/xroar-romlist.Po ./$(DEPDIR)/xroar-rsdos.Po \
+	./$(DEPDIR)/xroar-clock.Po ./$(DEPDIR)/xroar-coco3.Po \
+	./$(DEPDIR)/xroar-colourspace.Po ./$(DEPDIR)/xroar-crc16.Po \
+	./$(DEPDIR)/xroar-crc32.Po ./$(DEPDIR)/xroar-crclist.Po \
+	./$(DEPDIR)/xroar-deltados.Po ./$(DEPDIR)/xroar-dkbd.Po \
+	./$(DEPDIR)/xroar-dragon.Po ./$(DEPDIR)/xroar-dragondos.Po \
+	./$(DEPDIR)/xroar-events.Po ./$(DEPDIR)/xroar-filereq_cli.Po \
+	./$(DEPDIR)/xroar-filter.Po ./$(DEPDIR)/xroar-fs.Po \
+	./$(DEPDIR)/xroar-gdb.Po ./$(DEPDIR)/xroar-gmc.Po \
+	./$(DEPDIR)/xroar-hexs19.Po ./$(DEPDIR)/xroar-hkbd.Po \
+	./$(DEPDIR)/xroar-hkbd_joystick.Po ./$(DEPDIR)/xroar-ide.Po \
+	./$(DEPDIR)/xroar-idecart.Po ./$(DEPDIR)/xroar-ikon.Po \
+	./$(DEPDIR)/xroar-joystick.Po ./$(DEPDIR)/xroar-keyboard.Po \
+	./$(DEPDIR)/xroar-logging.Po ./$(DEPDIR)/xroar-machine.Po \
+	./$(DEPDIR)/xroar-main_unix.Po ./$(DEPDIR)/xroar-mc10.Po \
+	./$(DEPDIR)/xroar-mc10_cart.Po ./$(DEPDIR)/xroar-mc6821.Po \
+	./$(DEPDIR)/xroar-mc6883.Po ./$(DEPDIR)/xroar-mcx128.Po \
+	./$(DEPDIR)/xroar-messenger.Po ./$(DEPDIR)/xroar-module.Po \
+	./$(DEPDIR)/xroar-mooh.Po ./$(DEPDIR)/xroar-mos6551.Po \
+	./$(DEPDIR)/xroar-mpi.Po ./$(DEPDIR)/xroar-ntsc.Po \
+	./$(DEPDIR)/xroar-nx32.Po ./$(DEPDIR)/xroar-orch90.Po \
+	./$(DEPDIR)/xroar-part.Po ./$(DEPDIR)/xroar-path.Po \
+	./$(DEPDIR)/xroar-printer.Po ./$(DEPDIR)/xroar-ram.Po \
+	./$(DEPDIR)/xroar-rombank.Po ./$(DEPDIR)/xroar-romlist.Po \
+	./$(DEPDIR)/xroar-rsdos.Po ./$(DEPDIR)/xroar-samx8.Po \
 	./$(DEPDIR)/xroar-screenshot.Po ./$(DEPDIR)/xroar-serialise.Po \
 	./$(DEPDIR)/xroar-sn76489.Po ./$(DEPDIR)/xroar-snapshot.Po \
 	./$(DEPDIR)/xroar-sndfile_compat.Po ./$(DEPDIR)/xroar-sound.Po \
@@ -949,6 +954,7 @@ BUILT_SOURCES = mc6847/font-6847.c mc6847/font-6847.h \
 	mc6847/font-6847t1.c mc6847/font-6847t1.h tcc1014/font-gime.c \
 	tcc1014/font-gime.h $(am__append_29) $(am__append_33) \
 	windows32/resources.h windows32/resources.rc
+CLEANFILES = xroar.wasm xroar.js
 
 # Common sources
 xroar_CFLAGS = $(am__append_12) $(am__append_13) $(am__append_14) \
@@ -971,31 +977,32 @@ xroar_LDADD = $(top_builddir)/portalib/libporta.a -lm $(am__append_19) \
 	$(am__append_78)
 xroar_SOURCES = ao.c ao.h auto_kbd.c auto_kbd.h ay891x.c ay891x.h \
 	becker.c becker.h blockdev.c blockdev.h breakpoint.c \
-	breakpoint.h cart.c cart.h colourspace.c colourspace.h crc16.c \
-	crc16.h crc32.c crc32.h crclist.c crclist.h debug_cpu.h dkbd.c \
-	dkbd.h events.c events.h filter.c filter.h fs.c fs.h hexs19.c \
-	hexs19.h hkbd.c hkbd.h hkbd_joystick.c joystick.c joystick.h \
-	keyboard.c keyboard.h logging.c logging.h machine.c machine.h \
-	mc10_cart.c mc10_cart.h messenger.c messenger.h module.c \
-	module.h mos6551.c mos6551.h ntsc.c ntsc.h null/ui_null.c \
-	part.c part.h path.c path.h printer.c printer.h ram.c ram.h \
-	rombank.c rombank.h romlist.c romlist.h screenshot.c \
-	screenshot.h serialise.c serialise.h snapshot.c snapshot.h \
-	sndfile_compat.c sndfile_compat.h sound.c sound.h tape.c \
-	tape.h tape_cas.c tape_sndfile.c ui.c ui.h vdg_palette.c \
-	vdg_palette.h vdisk.c vdisk.h vdrive.c vdrive.h vo.c vo.h \
-	vo_render.c vo_render.h xconfig.c xconfig.h xroar.c xroar.h \
-	$(am__append_1) $(am__append_2) $(am__append_3) \
-	$(am__append_4) $(am__append_5) $(am__append_6) \
-	$(am__append_7) $(am__append_8) $(am__append_9) \
-	$(am__append_10) $(am__append_11) main_unix.c $(am__append_17) \
-	$(am__append_22) $(am__append_25) $(am__append_28) \
-	$(am__append_32) $(am__append_36) $(am__append_39) \
-	$(am__append_40) $(am__append_44) $(am__append_47) \
-	$(am__append_50) $(am__append_53) $(am__append_56) \
-	$(am__append_59) $(am__append_60) $(am__append_69) \
-	$(am__append_70) $(am__append_73) $(am__append_74) \
-	$(am__append_77) $(am__append_79)
+	breakpoint.h cart.c cart.h clock.c clock.h colourspace.c \
+	colourspace.h crc16.c crc16.h crc32.c crc32.h crclist.c \
+	crclist.h debug_cpu.h dkbd.c dkbd.h events.c events.h filter.c \
+	filter.h fs.c fs.h hexs19.c hexs19.h hkbd.c hkbd.h \
+	hkbd_joystick.c joystick.c joystick.h keyboard.c keyboard.h \
+	logging.c logging.h machine.c machine.h mc10_cart.c \
+	mc10_cart.h messenger.c messenger.h module.c module.h \
+	mos6551.c mos6551.h ntsc.c ntsc.h null/ui_null.c part.c part.h \
+	path.c path.h printer.c printer.h ram.c ram.h rombank.c \
+	rombank.h romlist.c romlist.h screenshot.c screenshot.h \
+	serialise.c serialise.h snapshot.c snapshot.h sndfile_compat.c \
+	sndfile_compat.h sound.c sound.h tape.c tape.h tape_cas.c \
+	tape_sndfile.c ui.c ui.h vdg_palette.c vdg_palette.h vdisk.c \
+	vdisk.h vdrive.c vdrive.h vo.c vo.h vo_render.c vo_render.h \
+	xconfig.c xconfig.h xroar.c xroar.h $(am__append_1) \
+	$(am__append_2) $(am__append_3) $(am__append_4) \
+	$(am__append_5) $(am__append_6) $(am__append_7) \
+	$(am__append_8) $(am__append_9) $(am__append_10) \
+	$(am__append_11) main_unix.c $(am__append_17) $(am__append_22) \
+	$(am__append_25) $(am__append_28) $(am__append_32) \
+	$(am__append_36) $(am__append_39) $(am__append_40) \
+	$(am__append_44) $(am__append_47) $(am__append_50) \
+	$(am__append_53) $(am__append_56) $(am__append_59) \
+	$(am__append_60) $(am__append_69) $(am__append_70) \
+	$(am__append_73) $(am__append_74) $(am__append_77) \
+	$(am__append_79)
 
 # X11 keycode mapping tables should be distributed, but can be generated from
 # files in /usr/share/X11/xkb/keycodes (xkb-data package in Debian).
@@ -1386,6 +1393,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-blockdev.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-breakpoint.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-cart.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-clock.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-coco3.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-colourspace.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-crc16.Po@am__quote@ # am--include-marker
@@ -1432,6 +1440,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-rombank.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-romlist.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-rsdos.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-samx8.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-screenshot.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-serialise.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-sn76489.Po@am__quote@ # am--include-marker
@@ -1643,6 +1652,20 @@ xroar-cart.obj: cart.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='cart.c' object='xroar-cart.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-cart.obj `if test -f 'cart.c'; then $(CYGPATH_W) 'cart.c'; else $(CYGPATH_W) '$(srcdir)/cart.c'; fi`
+
+xroar-clock.o: clock.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-clock.o -MD -MP -MF $(DEPDIR)/xroar-clock.Tpo -c -o xroar-clock.o `test -f 'clock.c' || echo '$(srcdir)/'`clock.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-clock.Tpo $(DEPDIR)/xroar-clock.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='clock.c' object='xroar-clock.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-clock.o `test -f 'clock.c' || echo '$(srcdir)/'`clock.c
+
+xroar-clock.obj: clock.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-clock.obj -MD -MP -MF $(DEPDIR)/xroar-clock.Tpo -c -o xroar-clock.obj `if test -f 'clock.c'; then $(CYGPATH_W) 'clock.c'; else $(CYGPATH_W) '$(srcdir)/clock.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-clock.Tpo $(DEPDIR)/xroar-clock.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='clock.c' object='xroar-clock.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-clock.obj `if test -f 'clock.c'; then $(CYGPATH_W) 'clock.c'; else $(CYGPATH_W) '$(srcdir)/clock.c'; fi`
 
 xroar-colourspace.o: colourspace.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-colourspace.o -MD -MP -MF $(DEPDIR)/xroar-colourspace.Tpo -c -o xroar-colourspace.o `test -f 'colourspace.c' || echo '$(srcdir)/'`colourspace.c
@@ -2399,6 +2422,20 @@ xroar-mc6883.obj: mc6883.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='mc6883.c' object='xroar-mc6883.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-mc6883.obj `if test -f 'mc6883.c'; then $(CYGPATH_W) 'mc6883.c'; else $(CYGPATH_W) '$(srcdir)/mc6883.c'; fi`
+
+xroar-samx8.o: samx8.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-samx8.o -MD -MP -MF $(DEPDIR)/xroar-samx8.Tpo -c -o xroar-samx8.o `test -f 'samx8.c' || echo '$(srcdir)/'`samx8.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-samx8.Tpo $(DEPDIR)/xroar-samx8.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='samx8.c' object='xroar-samx8.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-samx8.o `test -f 'samx8.c' || echo '$(srcdir)/'`samx8.c
+
+xroar-samx8.obj: samx8.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-samx8.obj -MD -MP -MF $(DEPDIR)/xroar-samx8.Tpo -c -o xroar-samx8.obj `if test -f 'samx8.c'; then $(CYGPATH_W) 'samx8.c'; else $(CYGPATH_W) '$(srcdir)/samx8.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-samx8.Tpo $(DEPDIR)/xroar-samx8.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='samx8.c' object='xroar-samx8.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-samx8.obj `if test -f 'samx8.c'; then $(CYGPATH_W) 'samx8.c'; else $(CYGPATH_W) '$(srcdir)/samx8.c'; fi`
 
 tcc1014/xroar-font-gime.o: tcc1014/font-gime.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT tcc1014/xroar-font-gime.o -MD -MP -MF tcc1014/$(DEPDIR)/xroar-font-gime.Tpo -c -o tcc1014/xroar-font-gime.o `test -f 'tcc1014/font-gime.c' || echo '$(srcdir)/'`tcc1014/font-gime.c
@@ -3694,6 +3731,7 @@ install-strip:
 mostlyclean-generic:
 
 clean-generic:
+	-$(am__rm_f) $(CLEANFILES)
 
 distclean-generic:
 	-$(am__rm_f) $(CONFIG_CLEAN_FILES)
@@ -3741,7 +3779,7 @@ maintainer-clean-generic:
 	-$(am__rm_f) $(BUILT_SOURCES)
 clean: clean-am
 
-clean-am: clean-binPROGRAMS clean-generic clean-local mostlyclean-am
+clean-am: clean-binPROGRAMS clean-generic mostlyclean-am
 
 distclean: distclean-am
 	-rm -f ./$(DEPDIR)/xroar-ao.Po
@@ -3751,6 +3789,7 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/xroar-blockdev.Po
 	-rm -f ./$(DEPDIR)/xroar-breakpoint.Po
 	-rm -f ./$(DEPDIR)/xroar-cart.Po
+	-rm -f ./$(DEPDIR)/xroar-clock.Po
 	-rm -f ./$(DEPDIR)/xroar-coco3.Po
 	-rm -f ./$(DEPDIR)/xroar-colourspace.Po
 	-rm -f ./$(DEPDIR)/xroar-crc16.Po
@@ -3797,6 +3836,7 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/xroar-rombank.Po
 	-rm -f ./$(DEPDIR)/xroar-romlist.Po
 	-rm -f ./$(DEPDIR)/xroar-rsdos.Po
+	-rm -f ./$(DEPDIR)/xroar-samx8.Po
 	-rm -f ./$(DEPDIR)/xroar-screenshot.Po
 	-rm -f ./$(DEPDIR)/xroar-serialise.Po
 	-rm -f ./$(DEPDIR)/xroar-sn76489.Po
@@ -3940,6 +3980,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/xroar-blockdev.Po
 	-rm -f ./$(DEPDIR)/xroar-breakpoint.Po
 	-rm -f ./$(DEPDIR)/xroar-cart.Po
+	-rm -f ./$(DEPDIR)/xroar-clock.Po
 	-rm -f ./$(DEPDIR)/xroar-coco3.Po
 	-rm -f ./$(DEPDIR)/xroar-colourspace.Po
 	-rm -f ./$(DEPDIR)/xroar-crc16.Po
@@ -3986,6 +4027,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/xroar-rombank.Po
 	-rm -f ./$(DEPDIR)/xroar-romlist.Po
 	-rm -f ./$(DEPDIR)/xroar-rsdos.Po
+	-rm -f ./$(DEPDIR)/xroar-samx8.Po
 	-rm -f ./$(DEPDIR)/xroar-screenshot.Po
 	-rm -f ./$(DEPDIR)/xroar-serialise.Po
 	-rm -f ./$(DEPDIR)/xroar-sn76489.Po
@@ -4097,18 +4139,18 @@ uninstall-am: uninstall-binPROGRAMS
 .MAKE: all check install install-am install-exec install-strip
 
 .PHONY: CTAGS GTAGS TAGS all all-am am--depfiles check check-am clean \
-	clean-binPROGRAMS clean-generic clean-local cscopelist-am \
-	ctags ctags-am distclean distclean-compile distclean-generic \
-	distclean-tags distdir dvi dvi-am html html-am info info-am \
-	install install-am install-binPROGRAMS install-data \
-	install-data-am install-dvi install-dvi-am install-exec \
-	install-exec-am install-html install-html-am install-info \
-	install-info-am install-man install-pdf install-pdf-am \
-	install-ps install-ps-am install-strip installcheck \
-	installcheck-am installdirs maintainer-clean \
-	maintainer-clean-generic mostlyclean mostlyclean-compile \
-	mostlyclean-generic pdf pdf-am ps ps-am tags tags-am uninstall \
-	uninstall-am uninstall-binPROGRAMS
+	clean-binPROGRAMS clean-generic cscopelist-am ctags ctags-am \
+	distclean distclean-compile distclean-generic distclean-tags \
+	distdir dvi dvi-am html html-am info info-am install \
+	install-am install-binPROGRAMS install-data install-data-am \
+	install-dvi install-dvi-am install-exec install-exec-am \
+	install-html install-html-am install-info install-info-am \
+	install-man install-pdf install-pdf-am install-ps \
+	install-ps-am install-strip installcheck installcheck-am \
+	installdirs maintainer-clean maintainer-clean-generic \
+	mostlyclean mostlyclean-compile mostlyclean-generic pdf pdf-am \
+	ps ps-am tags tags-am uninstall uninstall-am \
+	uninstall-binPROGRAMS
 
 .PRECIOUS: Makefile
 
@@ -4174,9 +4216,6 @@ windows32/resources.h: windows32/resources.win
 
 windows32/resources.rc: windows32/resources.win
 	$(WIN2RC) -o $@ -r $<
-
-clean-local:
-	rm -f xroar.wasm
 
 # Tell versions [3.59,3.63) of GNU make to not export all variables.
 # Otherwise a system limit (for SysV at least) may be exceeded.

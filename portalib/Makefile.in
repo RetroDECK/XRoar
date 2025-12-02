@@ -117,8 +117,9 @@ libporta_a_RANLIB = $(RANLIB)
 libporta_a_LIBADD =
 am_libporta_a_OBJECTS = c-ctype.$(OBJEXT) c-strcasecmp.$(OBJEXT) \
 	c-strncasecmp.$(OBJEXT) delegate.$(OBJEXT) intfuncs.$(OBJEXT) \
-	sds.$(OBJEXT) sdsx.$(OBJEXT) slist.$(OBJEXT) strnlen.$(OBJEXT) \
-	strsep.$(OBJEXT) xmalloc.$(OBJEXT)
+	pl-estrcpy.$(OBJEXT) sds.$(OBJEXT) sdsx.$(OBJEXT) \
+	slist.$(OBJEXT) strnlen.$(OBJEXT) strsep.$(OBJEXT) \
+	xmalloc.$(OBJEXT)
 libporta_a_OBJECTS = $(am_libporta_a_OBJECTS)
 AM_V_P = $(am__v_P_@AM_V@)
 am__v_P_ = $(am__v_P_@AM_DEFAULT_V@)
@@ -138,7 +139,8 @@ am__maybe_remake_depfiles = depfiles
 am__depfiles_remade = ./$(DEPDIR)/c-ctype.Po \
 	./$(DEPDIR)/c-strcasecmp.Po ./$(DEPDIR)/c-strncasecmp.Po \
 	./$(DEPDIR)/delegate.Po ./$(DEPDIR)/intfuncs.Po \
-	./$(DEPDIR)/sds.Po ./$(DEPDIR)/sdsx.Po ./$(DEPDIR)/slist.Po \
+	./$(DEPDIR)/pl-estrcpy.Po ./$(DEPDIR)/sds.Po \
+	./$(DEPDIR)/sdsx.Po ./$(DEPDIR)/slist.Po \
 	./$(DEPDIR)/strnlen.Po ./$(DEPDIR)/strsep.Po \
 	./$(DEPDIR)/xmalloc.Po
 am__mv = mv -f
@@ -355,6 +357,7 @@ libporta_a_SOURCES = \
 	delegate.c delegate.h \
 	intfuncs.c intfuncs.h \
 	pl-endian.h \
+	pl-estrcpy.c \
 	pl-regex.h \
 	pl-string.h \
 	sds.c sds.h sdsalloc.h \
@@ -418,6 +421,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/c-strncasecmp.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/delegate.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/intfuncs.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pl-estrcpy.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/sds.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/sdsx.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/slist.Po@am__quote@ # am--include-marker
@@ -575,6 +579,7 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/c-strncasecmp.Po
 	-rm -f ./$(DEPDIR)/delegate.Po
 	-rm -f ./$(DEPDIR)/intfuncs.Po
+	-rm -f ./$(DEPDIR)/pl-estrcpy.Po
 	-rm -f ./$(DEPDIR)/sds.Po
 	-rm -f ./$(DEPDIR)/sdsx.Po
 	-rm -f ./$(DEPDIR)/slist.Po
@@ -631,6 +636,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/c-strncasecmp.Po
 	-rm -f ./$(DEPDIR)/delegate.Po
 	-rm -f ./$(DEPDIR)/intfuncs.Po
+	-rm -f ./$(DEPDIR)/pl-estrcpy.Po
 	-rm -f ./$(DEPDIR)/sds.Po
 	-rm -f ./$(DEPDIR)/sdsx.Po
 	-rm -f ./$(DEPDIR)/slist.Po

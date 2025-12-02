@@ -361,7 +361,7 @@ target_alias = @target_alias@
 top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
-EXTRA_DIST = building-for-windows.md xroar.conf.example xroar.pdf \
+EXTRA_DIST = building-for-windows.md xroar-example.conf xroar.pdf \
 	file-run.png drive-control.png gamepad.png \
 	hardware-cartridge.png hardware-machine.png menubar.png \
 	printer-control.png tape-input.png tool-kbd-lang.png \

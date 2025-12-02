@@ -85,16 +85,16 @@ platforms.  Emulated hardware includes:
 @item DragonDOS, Delta and RS-DOS floppy disk controller cartridges.
 @item Orchestra 90-CC stereo sound cartridge.
 @item Games Master Cartridge, including the SN76489 sound chip.
-@item Glenside IDE cartridge, with IDE hard disk image support.
+@item Glenside IDE cartridge.
 @item NX32 and MOOH RAM expansions, with SPI and SD card image support.
+@item SAMx8 RAM expansion.
 @end itemize
 
 Other features include:
 
 @itemize @bullet
 @item Raw and translated keyboard modes.
-@item Read and write cassette tape images.
-@item Read and write floppy disk images.
+@item Read and write cassette tape, floppy disk and block device images.
 @item Becker port for communication with remote servers.
 @item Save and load machine snapshots.
 @item GDB target for remote debugging.
@@ -112,16 +112,12 @@ may provide a convenient way for users to run your Dragon software.  See
 @node Recent changes
 @section Recent changes
 
-Changes in version 1.8 include:
+Changes in version 1.9 include:
 
 @itemize
 
-@item HD mounting from drive control dialog.  @xref{Drive control}.
-@item New MCX128 cartridge support for MC-10.
-@item CoCo 3 GIME behaviour fixes.
-@item CoCo 3 Monitor detect line asserted when RGB TV input selected.
-@item Becker port latency fixes.
-@item More flexible command-line trap options.  @xref{Debugging options}.
+@item SAMx8 support (as a Dragon 64 specified with @option{-ram 512}).
+@item CoCo 3 GIME fixes for issues highlighted by Tim Lindner's test code.
 
 @end itemize
 
@@ -137,6 +133,8 @@ Gamepad mapping files can provide more consistent button layouts.
 
 RAM organisation selection with @option{-ram-org}, and initialisation pattern
 selection with @option{-ram-init}.
+
+MCX128 cartridge support for MC-10.
 
 The @option{-ccr simulated} renderer is replaced with more CPU-intensive code
 that also handles PAL.  The old NTSC-only renderer is still available using
@@ -547,9 +545,6 @@ dragon64 -cart mydos}.  Specifying @option{-no-machine-cart} will prevent the
 usual attempt to automatically find a disk controller cartridge for a machine.
 Specify @option{-cart help} for a list of profiles.
 
-There are no cartridges usable with the MC-10/Alice yet (the 16K expansion is
-technically a cartridge, but XRoar currently emulates that specially).
-
 @c
 
 @node Running programs
@@ -755,7 +750,7 @@ as picking the ``S-Video'' TV input.
 
 @item Simple (2-bit LUT)@
 
-Gives a very course 4-colour rendition of NTSC artefact colours between black &
+Gives a very coarse 4-colour rendition of NTSC artefact colours between black &
 white pixels only.
 
 @item 5-bit LUT@
@@ -961,9 +956,12 @@ of it.  It also added a serial port, though that is not yet emulated by XRoar.
 There are a few more changes to the motherboard than just extra RAM, so XRoar
 treats this as a separate architecture.
 
+If you specify 512K RAM, the SAMx8 memory expansion is emulated.
+
 Architecture @samp{dragon64}. Built-in machine profiles: @samp{dragon64},
 @samp{tano} (American NTSC version of Dragon 64 by Tano), @samp{dragon200e}
-(localised Spanish Dragon 64 from Eurohard).
+(localised Spanish Dragon 64 from Eurohard), @samp{dragonx8} (Dragon 64 with
+SAMx8 fitted).
 
 @c
 
@@ -2058,6 +2056,8 @@ here for reference.
 @tab Pixel format to use.  @option{-vo-pixel-fmt help} for a list.
 @item @option{-gl-filter @var{filter}}
 @tab Filtering method to use when scaling the screen.  One of @samp{linear}, @samp{nearest} or @samp{auto} (the default).  OpenGL output modules only.
+@item @option{-vo-vsync}
+@tab Start with vsync enabled.
 @item @option{-vo-picture @var{picture}}
 @tab Initial picture area.  @option{-vo-picture help} for a list.
 @item @option{-no-vo-scale-60hz}
@@ -2130,6 +2130,10 @@ In the GTK+ and Windows interfaces, @clicksequence{View @click{} TV Controls}
 opens a control window allowing you to dynamically modify various display
 options.  Pressing @kbd{@key{CTRL}+@key{SHIFT}+V} will also open this
 window.
+
+By default, XRoar does not synchronise rendering with the host machine's
+vertical sync, as this appears to cause audio glitches on some platforms.  You
+can turn this on (where supported) with @option{-vo-vsync}.
 
 @c
 
