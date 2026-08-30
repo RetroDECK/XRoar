@@ -2,7 +2,7 @@
  *
  *  \brief Tandy Colour Computer 3 machine.
  *
- *  \copyright Copyright 2003-2025 Ciaran Anscomb
+ *  \copyright Copyright 2003-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -56,6 +56,7 @@
 #include "romlist.h"
 #include "serialise.h"
 #include "sound.h"
+#include "symtab.h"
 #include "tape.h"
 #include "tcc1014/tcc1014.h"
 #include "ui.h"
@@ -131,7 +132,7 @@ static struct {
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-struct machine_coco3 {
+struct coco3 {
 	struct machine public;
 
 	struct MC6809 *CPU;
@@ -144,7 +145,7 @@ struct machine_coco3 {
 	int frame;  // track frameskip
 	struct sound_interface *snd;
 
-	_Bool inverted_text;
+	bool inverted_text;
 	struct cart *cart;
 	unsigned configured_frameskip;
 	unsigned frameskip;
@@ -152,14 +153,17 @@ struct machine_coco3 {
 	int cycles;
 
 	// Debug
-	struct bp_session *bp_session;
-	_Bool single_step;
+	bool single_step;
 	int stop_signal;
 #ifdef WANT_GDB_TARGET
 	struct gdb_interface *gdb_interface;
 #endif
+	struct bp_breakpoint_set breakpoint_set;
+	struct bp_watchpoint_set watchpoint_set;
 
 	struct tape_interface *tape_interface;
+	DELEGATE_T1(void, float) tape_update_audio;
+
 	struct printer_interface *printer_interface;
 
 	struct {
@@ -168,10 +172,10 @@ struct machine_coco3 {
 
 	// Optional DAT board provides extra translation for up to 2M of RAM.
 	struct {
-		_Bool enabled;
-		_Bool readable;
-		_Bool MMUEN;
-		_Bool MC3;
+		bool enabled;
+		bool readable;
+		bool MMUEN;
+		bool MC3;
 		unsigned task;
 		uint32_t mask;
 		uint32_t mmu_bank[16];
@@ -182,7 +186,7 @@ struct machine_coco3 {
 	int msgr_client_id;
 
 	// Useful configuration side-effect tracking
-	_Bool has_secb;
+	bool has_secb;
 	uint32_t crc_secb;
 };
 
@@ -197,18 +201,18 @@ static const struct ser_struct ser_struct_coco3[] = {
 	SER_ID_STRUCT_UNHANDLED(COCO3_SER_RAM),
 	SER_ID_STRUCT_UNHANDLED(COCO3_SER_RAM_SIZE),
 	SER_ID_STRUCT_UNHANDLED(COCO3_SER_RAM_MASK),
-	SER_ID_STRUCT_ELEM(5,  struct machine_coco3, inverted_text),
-	SER_ID_STRUCT_ELEM(6,  struct machine_coco3, dat.enabled),
-	SER_ID_STRUCT_ELEM(7,  struct machine_coco3, dat.readable),
-	SER_ID_STRUCT_ELEM(8,  struct machine_coco3, dat.MMUEN),
-	SER_ID_STRUCT_ELEM(9,  struct machine_coco3, dat.MC3),
-	SER_ID_STRUCT_ELEM(10, struct machine_coco3, dat.task),
+	SER_ID_STRUCT_ELEM(5,  struct coco3, inverted_text),
+	SER_ID_STRUCT_ELEM(6,  struct coco3, dat.enabled),
+	SER_ID_STRUCT_ELEM(7,  struct coco3, dat.readable),
+	SER_ID_STRUCT_ELEM(8,  struct coco3, dat.MMUEN),
+	SER_ID_STRUCT_ELEM(9,  struct coco3, dat.MC3),
+	SER_ID_STRUCT_ELEM(10, struct coco3, dat.task),
 	SER_ID_STRUCT_UNHANDLED(COCO3_SER_DAT_MMU_BANK),
 	SER_ID_STRUCT_UNHANDLED(COCO3_SER_DAT_VRAM_BANK),
 };
 
-static _Bool coco3_read_elem(void *sptr, struct ser_handle *sh, int tag);
-static _Bool coco3_write_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool coco3_read_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool coco3_write_elem(void *sptr, struct ser_handle *sh, int tag);
 
 static const struct ser_struct_data coco3_ser_struct_data = {
 	.elems = ser_struct_coco3,
@@ -262,7 +266,7 @@ static void coco3_config_complete(struct machine_config *mc) {
 	}
 }
 
-static _Bool coco3_is_working_config(struct machine_config *mc) {
+static bool coco3_is_working_config(struct machine_config *mc) {
 	if (!mc)
 		return 0;
 	if (mc->extbas_rom) {
@@ -278,23 +282,20 @@ static _Bool coco3_is_working_config(struct machine_config *mc) {
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-static _Bool coco3_has_interface(struct part *p, const char *ifname);
+static bool coco3_has_interface(struct part *p, const char *ifname);
 static void coco3_attach_interface(struct part *p, const char *ifname, void *intf);
 
 static void coco3_connect_cart(struct part *p);
 static void coco3_insert_cart(struct machine *m, struct cart *c);
 static void coco3_remove_cart(struct machine *m);
 
-static void coco3_reset(struct machine *m, _Bool hard);
+static void coco3_reset(struct machine *m, bool hard);
 static enum machine_run_state coco3_run(struct machine *m, int ncycles);
 static void coco3_single_step(struct machine *m);
 static void coco3_signal(struct machine *m, int sig);
-static void coco3_trap(void *sptr);
-static void coco3_bp_add_n(struct machine *m, struct machine_bp *list, int n, void *sptr);
-static void coco3_bp_remove_n(struct machine *m, struct machine_bp *list, int n);
 
 static void coco3_ui_set_keymap(void *, int tag, void *smsg);
-static _Bool coco3_set_pause(struct machine *m, int state);
+static bool coco3_set_pause(struct machine *m, int state);
 static void coco3_ui_set_picture(void *, int tag, void *smsg);
 static void coco3_ui_set_tv_input(void *, int tag, void *smsg);
 static void coco3_ui_set_text_invert(void *, int tag, void *smsg);
@@ -306,35 +307,42 @@ static uint8_t coco3_read_byte(struct machine *m, unsigned A, uint8_t D);
 static void coco3_write_byte(struct machine *m, unsigned A, uint8_t D);
 static void coco3_op_rts(struct machine *m);
 static void coco3_dump_ram(struct machine *m, FILE *fd);
+static int32_t coco3_get_symbol(struct machine *m, const char *label);
+static void coco3_add_breakpoint(struct machine *m, uint32_t A,
+				 DELEGATE_T2(void, bool, uint32) handler);
+static void coco3_remove_breakpoint(struct machine *m, int32_t A,
+				    DELEGATE_T2(void, bool, uint32) handler);
+static void coco3_add_watchpoint(struct machine *m, bool RnW,
+				 uint32_t Astart, uint32_t Aend,
+				 DELEGATE_T2(void, bool, uint32) handler);
+static void coco3_remove_watchpoint(struct machine *m, int RnW,
+				    int32_t Astart, uint32_t Aend,
+				    DELEGATE_T2(void, bool, uint32) handler);
 
 static void keyboard_update(void *sptr);
 static void joystick_update(void *sptr);
 static void update_sound_mux_source(void *sptr);
 
-static void single_bit_feedback(void *sptr, _Bool level);
+static void single_bit_feedback(void *sptr, bool level);
 static void update_audio_from_tape(void *sptr, float value);
-static void cart_firq(void *sptr, _Bool level);
-static void cart_nmi(void *sptr, _Bool level);
-static void cart_halt(void *sptr, _Bool level);
-static void gime_hs(void *sptr, _Bool level);
-// static void gime_hs_pal_coco(void *sptr, _Bool level);
-static void gime_fs(void *sptr, _Bool level);
+static void cart_firq(void *sptr, bool level);
+static void cart_nmi(void *sptr, bool level);
+static void cart_halt(void *sptr, bool level);
+static void gime_hs(void *sptr, bool level);
+// static void gime_hs_pal_coco(void *sptr, bool level);
+static void gime_fs(void *sptr, bool level);
 static void gime_render_line(void *sptr, unsigned burst, unsigned npixels, uint8_t const *data);
-static void coco3_print_byte(void *);
+static void coco3_print_byte(void *, bool RnW, uint32_t A);
 
-static struct machine_bp coco3_print_breakpoint[] = {
-	BP_COCO3_ROM(.address = 0xa2c1, .handler = DELEGATE_INIT(coco3_print_byte, NULL) ),
-};
-
-static void cpu_cycle(void *sptr, int ncycles, _Bool RnW, uint16_t A);
-static void cpu_cycle_noclock(void *sptr, int ncycles, _Bool RnW, uint16_t A);
+static void cpu_cycle(void *sptr, int ncycles, bool RnW, uint16_t A);
+static void cpu_cycle_noclock(void *sptr, int ncycles, bool RnW, uint16_t A);
 static void coco3_instruction_posthook(void *sptr);
 static uint16_t fetch_vram(void *sptr, uint32_t A);
 
 static void pia0a_data_preread(void *sptr);
-#define pia0a_data_postwrite NULL
+#define pia0a_data_postwrite keyboard_update
 #define pia0a_control_postwrite update_sound_mux_source
-#define pia0b_data_postwrite NULL
+#define pia0b_data_postwrite keyboard_update
 #define pia0b_control_postwrite update_sound_mux_source
 #define pia0b_data_preread keyboard_update
 
@@ -351,7 +359,7 @@ static void pia1b_control_postwrite(void *sptr);
 
 static struct part *coco3_allocate(void);
 static void coco3_initialise(struct part *p, void *options);
-static _Bool coco3_finish(struct part *p);
+static bool coco3_finish(struct part *p);
 static void coco3_free(struct part *p);
 
 static const struct partdb_entry_funcs coco3_funcs = {
@@ -368,11 +376,11 @@ static const struct partdb_entry_funcs coco3_funcs = {
 const struct machine_partdb_entry coco3_part = { .partdb_entry = { .name = "coco3", .description = "Tandy | Colour Computer 3", .funcs = &coco3_funcs }, .config_complete = coco3_config_complete, .is_working_config = coco3_is_working_config, .cart_arch = "dragon-cart" };
 
 static struct part *coco3_allocate(void) {
-        struct machine_coco3 *mcc3 = part_new(sizeof(*mcc3));
+        struct coco3 *mcc3 = part_new(sizeof(*mcc3));
         struct machine *m = &mcc3->public;
         struct part *p = &m->part;
 
-	*mcc3 = (struct machine_coco3){0};
+	*mcc3 = (struct coco3){0};
 
 	m->has_interface = coco3_has_interface;
 	m->attach_interface = coco3_attach_interface;
@@ -383,8 +391,6 @@ static struct part *coco3_allocate(void) {
 	m->run = coco3_run;
 	m->single_step = coco3_single_step;
 	m->signal = coco3_signal;
-	m->bp_add_n = coco3_bp_add_n;
-	m->bp_remove_n = coco3_bp_remove_n;
 
 	m->set_pause = coco3_set_pause;
 	m->get_interface = coco3_get_interface;
@@ -393,13 +399,18 @@ static struct part *coco3_allocate(void) {
 	m->write_byte = coco3_write_byte;
 	m->op_rts = coco3_op_rts;
 	m->dump_ram = coco3_dump_ram;
+	m->debug.get_symbol = coco3_get_symbol;
+	m->debug.add_breakpoint = coco3_add_breakpoint;
+	m->debug.remove_breakpoint = coco3_remove_breakpoint;
+	m->debug.add_watchpoint = coco3_add_watchpoint;
+	m->debug.remove_watchpoint = coco3_remove_watchpoint;
 
 	m->keyboard.type = dkbd_layout_coco3;
 
 	return p;
 }
 
-static void create_ram(struct machine_coco3 *mcc3) {
+static void create_ram(struct coco3 *mcc3) {
 	struct machine *m = &mcc3->public;
 	struct part *p = &m->part;
 	struct machine_config *mc = m->config;
@@ -448,7 +459,7 @@ static void coco3_initialise(struct part *p, void *options) {
         struct machine_config *mc = options;
         assert(mc != NULL);
 
-        struct machine_coco3 *mcc3 = (struct machine_coco3 *)p;
+        struct coco3 *mcc3 = (struct coco3 *)p;
         struct machine *m = &mcc3->public;
 
         coco3_config_complete(mc);
@@ -471,8 +482,8 @@ static void coco3_initialise(struct part *p, void *options) {
 	m->keyboard.type = mc->keymap;
 }
 
-static _Bool coco3_finish(struct part *p) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)p;
+static bool coco3_finish(struct part *p) {
+	struct coco3 *mcc3 = (struct coco3 *)p;
 	struct machine *m = &mcc3->public;
 	struct machine_config *mc = m->config;
 
@@ -508,6 +519,18 @@ static _Bool coco3_finish(struct part *p) {
 	ui_messenger_join_group(mcc3->msgr_client_id, ui_tag_frameskip, MESSENGER_NOTIFY_DELEGATE(coco3_ui_set_frameskip, mcc3));
 	ui_messenger_join_group(mcc3->msgr_client_id, ui_tag_ratelimit, MESSENGER_NOTIFY_DELEGATE(coco3_ui_set_ratelimit, mcc3));
 
+	memcpy(&m->debug.cpu, &mcc3->CPU->debug.cpu, sizeof(m->debug.cpu));
+	m->debug.target = debug_target_new(m->debug.cpu.architecture, m->debug.cpu.endian);
+	debug_target_add_part(m->debug.target, NULL, &mcc3->CPU->debug.part);
+#ifdef WANT_GDB_TARGET
+	if (xroar.cfg.debug.gdb_pseudo_regs) {
+		debug_target_add_part(m->debug.target, NULL, &mcc3->GIME->debug.part);
+		debug_target_add_part(m->debug.target, "pia0", &mcc3->PIA0->debug.part);
+		debug_target_add_part(m->debug.target, "pia1", &mcc3->PIA1->debug.part);
+	}
+	m->debug.target_xml = debug_target_xml(m->debug.target);
+#endif
+
 	// ROM
 	mcc3->ROM0 = rombank_new(8, 32768, 1);
 
@@ -526,7 +549,7 @@ static _Bool coco3_finish(struct part *p) {
 	mcc3->has_secb = rombank_verify_crc(mcc3->ROM0, "Super Extended Colour BASIC", -1, "@coco3", xroar.cfg.force_crc_match, &mcc3->crc_secb);
 
 	// RAM configuration
-	ram_report(mcc3->RAM, "coco3", "total RAM");
+	ram_report(mcc3->RAM, "coco3", "motherboard RAM");
 
 	// Connect any cartridge part
 	coco3_connect_cart(p);
@@ -618,11 +641,6 @@ static _Bool coco3_finish(struct part *p) {
 	mcc3->CPU->mem_cycle = DELEGATE_AS2(void, bool, uint16, tcc1014_mem_cycle, mcc3->GIME);
 	mcc3->GIME->CPUD = &mcc3->CPU->D;
 
-	// Breakpoint session
-	mcc3->bp_session = bp_session_new(m);
-	assert(mcc3->bp_session != NULL);  // this shouldn't fail
-	mcc3->bp_session->trap_handler = DELEGATE_AS0(void, coco3_trap, m);
-
 	// PIAs
 
 	mcc3->PIA0->a.data_preread = DELEGATE_AS0(void, pia0a_data_preread, mcc3);
@@ -669,10 +687,12 @@ static _Bool coco3_finish(struct part *p) {
 	// Printer interface
 	mcc3->printer_interface = printer_interface_new();
 
+	mcc3->tape_update_audio = DELEGATE_AS1(void, float, update_audio_from_tape, mcc3);
+
 #ifdef WANT_GDB_TARGET
 	// GDB
 	if (xroar.cfg.debug.gdb) {
-		mcc3->gdb_interface = gdb_interface_new(xroar.cfg.debug.gdb_ip, xroar.cfg.debug.gdb_port, m, mcc3->bp_session);
+		mcc3->gdb_interface = gdb_interface_new(xroar.cfg.debug.gdb_ip, xroar.cfg.debug.gdb_port, m);
 	}
 #endif
 
@@ -688,29 +708,29 @@ static _Bool coco3_finish(struct part *p) {
 }
 
 static void coco3_free(struct part *p) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)p;
+	struct coco3 *mcc3 = (struct coco3 *)p;
 	// Stop receiving any UI state updates
 	messenger_client_unregister(mcc3->msgr_client_id);
+	machine_remove_breakpoint_all(&mcc3->public, NULL);
+	debug_target_free(mcc3->public.debug.target);
 #ifdef WANT_GDB_TARGET
 	if (mcc3->gdb_interface) {
 		gdb_interface_free(mcc3->gdb_interface);
 	}
+	sdsfree(mcc3->public.debug.target_xml);
 #endif
 	if (mcc3->keyboard.interface) {
 		keyboard_interface_free(mcc3->keyboard.interface);
 	}
-	machine_bp_remove_list(&mcc3->public, coco3_print_breakpoint);
+	machine_remove_breakpoint_all(&mcc3->public, mcc3);
 	if (mcc3->printer_interface) {
 		printer_interface_free(mcc3->printer_interface);
-	}
-	if (mcc3->bp_session) {
-		bp_session_free(mcc3->bp_session);
 	}
 	rombank_free(mcc3->ROM0);
 }
 
-static _Bool coco3_read_elem(void *sptr, struct ser_handle *sh, int tag) {
-	struct machine_coco3 *mcc3 = sptr;
+static bool coco3_read_elem(void *sptr, struct ser_handle *sh, int tag) {
+	struct coco3 *mcc3 = sptr;
 	struct machine *m = &mcc3->public;
 	struct part *p = &m->part;
 	size_t length = ser_data_length(sh);
@@ -755,8 +775,8 @@ static _Bool coco3_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	return 1;
 }
 
-static _Bool coco3_write_elem(void *sptr, struct ser_handle *sh, int tag) {
-	struct machine_coco3 *mcc3 = sptr;
+static bool coco3_write_elem(void *sptr, struct ser_handle *sh, int tag) {
+	struct coco3 *mcc3 = sptr;
 	switch (tag) {
 	case COCO3_SER_RAM:
 	case COCO3_SER_RAM_SIZE:
@@ -785,8 +805,8 @@ static _Bool coco3_write_elem(void *sptr, struct ser_handle *sh, int tag) {
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-static _Bool coco3_has_interface(struct part *p, const char *ifname) {
-	struct machine_coco3 *mp = (struct machine_coco3 *)p;
+static bool coco3_has_interface(struct part *p, const char *ifname) {
+	struct coco3 *mp = (struct coco3 *)p;
 
 	struct cart *c = mp->cart;
 	if (c) {
@@ -799,12 +819,12 @@ static _Bool coco3_has_interface(struct part *p, const char *ifname) {
 }
 
 static void coco3_attach_interface(struct part *p, const char *ifname, void *intf) {
-	struct machine_coco3 *mp = (struct machine_coco3 *)p;
+	struct coco3 *mp = (struct coco3 *)p;
 
 	struct cart *c = mp->cart;
 	if (c) {
 		if (c->attach_interface) {
-			return c->attach_interface(c, ifname, intf);
+			c->attach_interface(c, ifname, intf);
 		}
 	}
 }
@@ -812,7 +832,7 @@ static void coco3_attach_interface(struct part *p, const char *ifname, void *int
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 static void coco3_connect_cart(struct part *p) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)p;
+	struct coco3 *mcc3 = (struct coco3 *)p;
 	struct cart *c = (struct cart *)part_component_by_id_is_a(p, "cart", "dragon-cart");
 	mcc3->cart = c;
 	if (!c)
@@ -831,13 +851,13 @@ static void coco3_insert_cart(struct machine *m, struct cart *c) {
 }
 
 static void coco3_remove_cart(struct machine *m) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
+	struct coco3 *mcc3 = (struct coco3 *)m;
 	part_free((struct part *)mcc3->cart);
 	mcc3->cart = NULL;
 }
 
-static void coco3_reset(struct machine *m, _Bool hard) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
+static void coco3_reset(struct machine *m, bool hard) {
+	struct coco3 *mcc3 = (struct coco3 *)m;
 	struct machine_config *mc = m->config;
 	if (hard) {
 		ram_clear(mcc3->RAM, mc->ram_init);
@@ -851,12 +871,12 @@ static void coco3_reset(struct machine *m, _Bool hard) {
 	mcc3->CPU->reset(mcc3->CPU);
 	tape_reset(mcc3->tape_interface);
 	printer_reset(mcc3->printer_interface);
-	machine_bp_remove_list(m, coco3_print_breakpoint);
-	machine_bp_add_list(m, coco3_print_breakpoint, mcc3);
+	machine_remove_breakpoint_all(m, mcc3);
+	machine_add_breakpoint_sym(m, "serial.printchr", DELEGATE_AS2(void, bool, uint32, coco3_print_byte, mcc3));
 }
 
 static enum machine_run_state coco3_run(struct machine *m, int ncycles) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
+	struct coco3 *mcc3 = (struct coco3 *)m;
 
 #ifdef WANT_GDB_TARGET
 	if (mcc3->gdb_interface) {
@@ -891,14 +911,14 @@ static enum machine_run_state coco3_run(struct machine *m, int ncycles) {
 }
 
 static void coco3_single_step(struct machine *m) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
+	struct coco3 *mcc3 = (struct coco3 *)m;
 	mcc3->single_step = 1;
 	mcc3->CPU->running = 0;
-	mcc3->CPU->debug_cpu.instruction_posthook = DELEGATE_AS0(void, coco3_instruction_posthook, mcc3);
+	mcc3->CPU->instruction_posthook = DELEGATE_AS0(void, coco3_instruction_posthook, mcc3);
 	do {
 		mcc3->CPU->run(mcc3->CPU);
 	} while (mcc3->single_step);
-	mcc3->CPU->debug_cpu.instruction_posthook.func = NULL;
+	mcc3->CPU->instruction_posthook.func = NULL;
 }
 
 /*
@@ -906,41 +926,15 @@ static void coco3_single_step(struct machine *m) {
  */
 
 static void coco3_signal(struct machine *m, int sig) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
+	struct coco3 *mcc3 = (struct coco3 *)m;
 	mcc3->stop_signal = sig;
 	mcc3->CPU->running = 0;
-}
-
-static void coco3_trap(void *sptr) {
-	struct machine *m = sptr;
-	coco3_signal(m, MACHINE_SIGTRAP);
-}
-
-static void coco3_bp_add_n(struct machine *m, struct machine_bp *list, int n, void *sptr) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
-	for (int i = 0; i < n; i++) {
-		if (list[i].add_cond & BP_CRC_COMBINED)
-			continue;
-		if ((list[i].add_cond & BP_CRC_EXT) && (!mcc3->has_secb || !crclist_match(list[i].cond_crc_extbas, mcc3->crc_secb)))
-			continue;
-		if (list[i].add_cond & BP_CRC_BAS)
-			continue;
-		list[i].bp.handler.sptr = sptr;
-		bp_add(mcc3->bp_session, &list[i].bp);
-	}
-}
-
-static void coco3_bp_remove_n(struct machine *m, struct machine_bp *list, int n) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
-	for (int i = 0; i < n; i++) {
-		bp_remove(mcc3->bp_session, &list[i].bp);
-	}
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 static void coco3_ui_set_keymap(void *sptr, int tag, void *smsg) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	struct machine *m = &mcc3->public;
 	struct ui_state_message *uimsg = smsg;
 	assert(tag == ui_tag_keymap);
@@ -974,8 +968,8 @@ static void coco3_ui_set_keymap(void *sptr, int tag, void *smsg) {
 	uimsg->value = type;
 }
 
-static _Bool coco3_set_pause(struct machine *m, int state) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
+static bool coco3_set_pause(struct machine *m, int state) {
+	struct coco3 *mcc3 = (struct coco3 *)m;
 	switch (state) {
 	case 0: case 1:
 		mcc3->CPU->halt = state;
@@ -990,7 +984,7 @@ static _Bool coco3_set_pause(struct machine *m, int state) {
 }
 
 static void coco3_ui_set_picture(void *sptr, int tag, void *smsg) {
-	struct machine_coco3 *mp = sptr;
+	struct coco3 *mp = sptr;
 	struct ui_state_message *uimsg = smsg;
 	assert(tag == ui_tag_picture);
 	int picture = ui_msg_adjust_value_range(uimsg, mp->vo->picture, VO_PICTURE_ACTION,
@@ -1002,7 +996,7 @@ static void coco3_ui_set_picture(void *sptr, int tag, void *smsg) {
 // TV input selection.  CoCo 3 allows RGB.  RGB monitors pull PIA1 PB3 low.
 
 static void coco3_ui_set_tv_input(void *sptr, int tag, void *smsg) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	struct machine *m = &mcc3->public;
 	struct machine_config *mc = m->config;
 	struct ui_state_message *uimsg = smsg;
@@ -1042,7 +1036,7 @@ static void coco3_ui_set_tv_input(void *sptr, int tag, void *smsg) {
 }
 
 static void coco3_ui_set_text_invert(void *sptr, int tag, void *smsg) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	struct ui_state_message *uimsg = smsg;
 	assert(tag == ui_tag_vdg_inverse);
 
@@ -1058,7 +1052,7 @@ static void coco3_ui_set_text_invert(void *sptr, int tag, void *smsg) {
 /* Similarly SLOW.  Used to populate UI. */
 
 static void *coco3_get_interface(struct machine *m, const char *ifname) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
+	struct coco3 *mcc3 = (struct coco3 *)m;
 	if (0 == strcmp(ifname, "cart")) {
 		return mcc3->cart;
 	} else if (0 == strcmp(ifname, "keyboard")) {
@@ -1066,23 +1060,21 @@ static void *coco3_get_interface(struct machine *m, const char *ifname) {
 	} else if (0 == strcmp(ifname, "printer")) {
 		return mcc3->printer_interface;
 	} else if (0 == strcmp(ifname, "tape-update-audio")) {
-		return update_audio_from_tape;
-	} else if (0 == strcmp(ifname, "bp-session")) {
-		return mcc3->bp_session;
+		return &mcc3->tape_update_audio;
 	}
 	return NULL;
 }
 
 static void coco3_ui_set_frameskip(void *sptr, int tag, void *smsg) {
 	(void)tag;
-	struct machine_coco3 *mp = sptr;
+	struct coco3 *mp = sptr;
 	struct ui_state_message *uimsg = smsg;
 	mp->configured_frameskip = mp->frameskip = uimsg->value;
 }
 
 static void coco3_ui_set_ratelimit(void *sptr, int tag, void *smsg) {
 	(void)tag;
-	struct machine_coco3 *mp = sptr;
+	struct coco3 *mp = sptr;
 	struct ui_state_message *uimsg = smsg;
 	sound_set_ratelimit(mp->snd, uimsg->value);
 	if (uimsg->value) {
@@ -1097,11 +1089,11 @@ static void coco3_ui_set_ratelimit(void *sptr, int tag, void *smsg) {
 // Used when single-stepping.
 
 static void coco3_instruction_posthook(void *sptr) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	mcc3->single_step = 0;
 }
 
-static void read_byte(struct machine_coco3 *mcc3, unsigned A) {
+static void read_byte(struct coco3 *mcc3, unsigned A) {
 	if (mcc3->cart) {
 		mcc3->CPU->D = mcc3->cart->read(mcc3->cart, A, 0, 0, mcc3->CPU->D);
 		if (mcc3->cart->EXTMEM) {
@@ -1167,7 +1159,7 @@ static void read_byte(struct machine_coco3 *mcc3, unsigned A) {
 	}
 }
 
-static void write_byte(struct machine_coco3 *mcc3, unsigned A) {
+static void write_byte(struct coco3 *mcc3, unsigned A) {
 	if (mcc3->cart) {
 		mcc3->cart->write(mcc3->cart, A, 0, 0, mcc3->CPU->D);
 	}
@@ -1252,8 +1244,8 @@ static void write_byte(struct machine_coco3 *mcc3, unsigned A) {
  * if it needs it within the same cycle...  Good enough?
  */
 
-static void cpu_cycle(void *sptr, int ncycles, _Bool RnW, uint16_t A) {
-	struct machine_coco3 *mcc3 = sptr;
+static void cpu_cycle(void *sptr, int ncycles, bool RnW, uint16_t A) {
+	struct coco3 *mcc3 = sptr;
 	mcc3->cycles -= ncycles;
 	if (mcc3->cycles <= 0) mcc3->CPU->running = 0;
 	event_run_queue(MACHINE_EVENT_LIST, ncycles);
@@ -1262,22 +1254,17 @@ static void cpu_cycle(void *sptr, int ncycles, _Bool RnW, uint16_t A) {
 
 	if (RnW) {
 		read_byte(mcc3, A);
-#ifdef WANT_GDB_TARGET
-		if (mcc3->bp_session->wp_read_list)
-			bp_wp_read_hook(mcc3->bp_session, A);
-#endif
 	} else {
 		write_byte(mcc3, A);
-#ifdef WANT_GDB_TARGET
-		if (mcc3->bp_session->wp_write_list)
-			bp_wp_write_hook(mcc3->bp_session, A);
-#endif
 	}
+#ifdef WANT_GDB_TARGET
+	bp_check_watchpoints(&mcc3->watchpoint_set, RnW, A);
+#endif
 	mcc3->GIME->IL1 = (PIA_VALUE_A(mcc3->PIA0) | 0x80) != 0xff;
 }
 
-static void cpu_cycle_noclock(void *sptr, int ncycles, _Bool RnW, uint16_t A) {
-	struct machine_coco3 *mcc3 = sptr;
+static void cpu_cycle_noclock(void *sptr, int ncycles, bool RnW, uint16_t A) {
+	struct coco3 *mcc3 = sptr;
 	(void)ncycles;
 	if (RnW) {
 		read_byte(mcc3, A);
@@ -1290,7 +1277,7 @@ static void cpu_cycle_noclock(void *sptr, int ncycles, _Bool RnW, uint16_t A) {
 
 static uint8_t coco3_read_byte(struct machine *m, unsigned A, uint8_t D) {
 	(void)D;
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
+	struct coco3 *mcc3 = (struct coco3 *)m;
 	mcc3->GIME->cpu_cycle = DELEGATE_AS3(void, int, bool, uint16, cpu_cycle_noclock, mcc3);
 	tcc1014_mem_cycle(mcc3->GIME, 1, A);
 	mcc3->GIME->cpu_cycle = DELEGATE_AS3(void, int, bool, uint16, cpu_cycle, mcc3);
@@ -1300,7 +1287,7 @@ static uint8_t coco3_read_byte(struct machine *m, unsigned A, uint8_t D) {
 /* Write a byte without advancing clock.  Used for debugging & breakpoints. */
 
 static void coco3_write_byte(struct machine *m, unsigned A, uint8_t D) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
+	struct coco3 *mcc3 = (struct coco3 *)m;
 	mcc3->CPU->D = D;
 	mcc3->GIME->cpu_cycle = DELEGATE_AS3(void, int, bool, uint16, cpu_cycle_noclock, mcc3);
 	tcc1014_mem_cycle(mcc3->GIME, 0, A);
@@ -1309,7 +1296,7 @@ static void coco3_write_byte(struct machine *m, unsigned A, uint8_t D) {
 
 /* simulate an RTS without otherwise affecting machine state */
 static void coco3_op_rts(struct machine *m) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
+	struct coco3 *mcc3 = (struct coco3 *)m;
 	unsigned int new_pc = m->read_byte(m, mcc3->CPU->reg_s, 0) << 8;
 	new_pc |= m->read_byte(m, mcc3->CPU->reg_s + 1, 0);
 	mcc3->CPU->reg_s += 2;
@@ -1317,7 +1304,7 @@ static void coco3_op_rts(struct machine *m) {
 }
 
 static void coco3_dump_ram(struct machine *m, FILE *fd) {
-	struct machine_coco3 *mcc3 = (struct machine_coco3 *)m;
+	struct coco3 *mcc3 = (struct coco3 *)m;
 	struct ram *ram = mcc3->RAM;
 	for (unsigned bank = 0; bank < ram->nbanks; bank++) {
 		if (ram->d && ram->d[bank]) {
@@ -1326,8 +1313,55 @@ static void coco3_dump_ram(struct machine *m, FILE *fd) {
 	}
 }
 
+static int32_t coco3_get_symbol(struct machine *m, const char *label) {
+	struct coco3 *mcc3 = (struct coco3 *)m;
+	int32_t A;
+	if ((A = sym_find(&mcc3->ROM0->symtab, label)) >= 0)
+		return A;
+	// XXX: search cartridge ROM too
+	return A;
+}
+
+static void coco3_add_breakpoint(struct machine *m, uint32_t A,
+				 DELEGATE_T2(void, bool, uint32) handler) {
+	struct part *p = &m->part;
+	struct coco3 *mcc3 = (struct coco3 *)m;
+	if (!bp_breakpoint_add(&mcc3->breakpoint_set, A, handler)) {
+		LOG_MOD_WARN(p->partdb->name, "failed to add breakpoint @ 0x%04x\n", A);
+	}
+	if (mcc3->breakpoint_set.nbreakpoints) {
+		mcc3->CPU->instruction_hook = DELEGATE_AS1(void, uint32, bp_instruction_hook, &mcc3->breakpoint_set);
+	}
+}
+
+static void coco3_remove_breakpoint(struct machine *m, int32_t A,
+				    DELEGATE_T2(void, bool, uint32) handler) {
+	struct coco3 *mcc3 = (struct coco3 *)m;
+	bp_breakpoint_remove(&mcc3->breakpoint_set, A, handler);
+	if (!mcc3->breakpoint_set.nbreakpoints) {
+		mcc3->CPU->instruction_hook.func = NULL;
+	}
+}
+
+static void coco3_add_watchpoint(struct machine *m, bool RnW,
+				 uint32_t Astart, uint32_t Aend,
+				 DELEGATE_T2(void, bool, uint32) handler) {
+	struct part *p = &m->part;
+	struct coco3 *mcc3 = (struct coco3 *)m;
+	if (!bp_watchpoint_add(&mcc3->watchpoint_set, RnW, Astart, Aend, handler)) {
+		LOG_MOD_WARN(p->partdb->name, "failed to add watchpoint @ 0x%04x-0x%04x\n", Astart, Aend);
+	}
+}
+
+static void coco3_remove_watchpoint(struct machine *m, int RnW,
+				    int32_t Astart, uint32_t Aend,
+				    DELEGATE_T2(void, bool, uint32) handler) {
+	struct coco3 *mcc3 = (struct coco3 *)m;
+	bp_watchpoint_remove(&mcc3->watchpoint_set, RnW, Astart, Aend, handler);
+}
+
 static uint16_t fetch_vram(void *sptr, uint32_t A) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	unsigned bank = mcc3->dat.vram_bank >> 6;
 	unsigned Zrow = A & ~1;
 	unsigned Zcol = A >> 9;
@@ -1342,7 +1376,7 @@ static uint16_t fetch_vram(void *sptr, uint32_t A) {
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 static void keyboard_update(void *sptr) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	unsigned buttons = ~(joystick_read_buttons() & 15);
 	struct keyboard_state state = {
 		.row_source = mcc3->PIA0->a.out_sink,
@@ -1360,7 +1394,7 @@ static void keyboard_update(void *sptr) {
 }
 
 static void joystick_update(void *sptr) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	int port = PIA_VALUE_CB2(mcc3->PIA0);
 	int axis = PIA_VALUE_CA2(mcc3->PIA0);
 	int dac_value = ((mcc3->PIA1->a.out_sink & 0xfc) | 2) << 8;
@@ -1372,7 +1406,7 @@ static void joystick_update(void *sptr) {
 }
 
 static void update_sound_mux_source(void *sptr) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	unsigned source = (PIA_VALUE_CB2(mcc3->PIA0) << 1)
 	                  | PIA_VALUE_CA2(mcc3->PIA0);
 	sound_set_mux_source(mcc3->snd, source);
@@ -1386,26 +1420,26 @@ static void pia0a_data_preread(void *sptr) {
 }
 
 static void pia1a_data_postwrite(void *sptr) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	sound_set_dac_level(mcc3->snd, (float)(PIA_VALUE_A(mcc3->PIA1) & 0xfc) / 252.);
 	tape_update_output(mcc3->tape_interface, mcc3->PIA1->a.out_sink & 0xfc);
 }
 
 static void pia1a_control_postwrite(void *sptr) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	tape_set_motor(mcc3->tape_interface, PIA_VALUE_CA2(mcc3->PIA1));
 }
 
 static void pia1b_data_postwrite(void *sptr) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	// Single-bit sound
-	_Bool sbs_enabled = !((mcc3->PIA1->b.out_source ^ mcc3->PIA1->b.out_sink) & (1<<1));
-	_Bool sbs_level = mcc3->PIA1->b.out_source & mcc3->PIA1->b.out_sink & (1<<1);
+	bool sbs_enabled = !((mcc3->PIA1->b.out_source ^ mcc3->PIA1->b.out_sink) & (1<<1));
+	bool sbs_level = mcc3->PIA1->b.out_source & mcc3->PIA1->b.out_sink & (1<<1);
 	sound_set_sbs(mcc3->snd, sbs_enabled, sbs_level);
 }
 
 static void pia1b_control_postwrite(void *sptr) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	sound_set_mux_enabled(mcc3->snd, PIA_VALUE_CB2(mcc3->PIA1));
 }
 
@@ -1413,21 +1447,21 @@ static void pia1b_control_postwrite(void *sptr) {
 
 /* VDG edge delegates */
 
-static void gime_hs(void *sptr, _Bool level) {
-	struct machine_coco3 *mcc3 = sptr;
+static void gime_hs(void *sptr, bool level) {
+	struct coco3 *mcc3 = sptr;
 	mc6821_set_cx1(&mcc3->PIA0->a, level);
 }
 
 /*
 // PAL CoCos 1&2 invert HS - is this true for coco3?  Probably not...
-static void gime_hs_pal_coco(void *sptr, _Bool level) {
-	struct machine_coco3 *mcc3 = sptr;
+static void gime_hs_pal_coco(void *sptr, bool level) {
+	struct coco3 *mcc3 = sptr;
 	mc6821_set_cx1(&mcc3->PIA0->a, !level);
 }
 */
 
-static void gime_fs(void *sptr, _Bool level) {
-	struct machine_coco3 *mcc3 = sptr;
+static void gime_fs(void *sptr, bool level) {
+	struct coco3 *mcc3 = sptr;
 	mc6821_set_cx1(&mcc3->PIA0->b, level);
 	if (level) {
 		sound_update(mcc3->snd);
@@ -1439,14 +1473,20 @@ static void gime_fs(void *sptr, _Bool level) {
 }
 
 static void gime_render_line(void *sptr, unsigned burst, unsigned npixels, uint8_t const *data) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	DELEGATE_CALL(mcc3->vo->render_line, burst, npixels, data);
 }
 
 // CoCo serial printing ROM hook.
+//
+// XXX this will generally not work, as it requires a ROM hook and SECB usually
+// runs in RAM.  We need a way of tracking that we have a valid image in RAM
+// without incurring a massive performance penalty.
 
-static void coco3_print_byte(void *sptr) {
-	struct machine_coco3 *mcc3 = sptr;
+static void coco3_print_byte(void *sptr, bool RnW, uint32_t A) {
+	struct coco3 *mcc3 = sptr;
+	(void)RnW;
+	(void)A;
 	if (!mcc3->printer_interface) {
 		return;
 	}
@@ -1463,8 +1503,8 @@ static void coco3_print_byte(void *sptr) {
 /* Sound output can feed back into the single bit sound pin when it's
  * configured as an input. */
 
-static void single_bit_feedback(void *sptr, _Bool level) {
-	struct machine_coco3 *mcc3 = sptr;
+static void single_bit_feedback(void *sptr, bool level) {
+	struct coco3 *mcc3 = sptr;
 	if (level) {
 		mcc3->PIA1->b.in_source &= ~(1<<1);
 		mcc3->PIA1->b.in_sink &= ~(1<<1);
@@ -1477,7 +1517,7 @@ static void single_bit_feedback(void *sptr, _Bool level) {
 /* Tape audio delegate */
 
 static void update_audio_from_tape(void *sptr, float value) {
-	struct machine_coco3 *mcc3 = sptr;
+	struct coco3 *mcc3 = sptr;
 	sound_set_tape_level(mcc3->snd, value);
 	if (value >= 0.5)
 		mcc3->PIA1->a.in_sink &= ~(1<<0);
@@ -1487,18 +1527,18 @@ static void update_audio_from_tape(void *sptr, float value) {
 
 /* Catridge signalling */
 
-static void cart_firq(void *sptr, _Bool level) {
-	struct machine_coco3 *mcc3 = sptr;
+static void cart_firq(void *sptr, bool level) {
+	struct coco3 *mcc3 = sptr;
 	mc6821_set_cx1(&mcc3->PIA1->b, level);
 	mcc3->GIME->IL0 = level;
 }
 
-static void cart_nmi(void *sptr, _Bool level) {
-	struct machine_coco3 *mcc3 = sptr;
+static void cart_nmi(void *sptr, bool level) {
+	struct coco3 *mcc3 = sptr;
 	MC6809_NMI_SET(mcc3->CPU, level);
 }
 
-static void cart_halt(void *sptr, _Bool level) {
-	struct machine_coco3 *mcc3 = sptr;
+static void cart_halt(void *sptr, bool level) {
+	struct coco3 *mcc3 = sptr;
 	MC6809_HALT_SET(mcc3->CPU, level);
 }

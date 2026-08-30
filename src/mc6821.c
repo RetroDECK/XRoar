@@ -2,7 +2,7 @@
  *
  *  \brief Motorola MC6821 Peripheral Interface Adaptor.
  *
- *  \copyright Copyright 2003-2025 Ciaran Anscomb
+ *  \copyright Copyright 2003-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -18,12 +18,14 @@
 
 #include "top-config.h"
 
+#include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "array.h"
 #include "delegate.h"
 
+#include "debug.h"
 #include "events.h"
 #include "mc6821.h"
 #include "logging.h"
@@ -77,14 +79,14 @@ static const struct ser_struct_data mc6821_ser_struct_data = {
 static void do_irq(void *sptr);
 static void do_strobe_cx2(void *sptr);
 static void do_restore_cx2(void *sptr);
-static void mc6821_update_cx2_state(struct MC6821_side *side, _Bool level);
+static void mc6821_update_cx2_state(struct MC6821_side *side, bool level);
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 // MC6821 PIA part creation
 
 static struct part *mc6821_allocate(void);
-static _Bool mc6821_finish(struct part *p);
+static bool mc6821_finish(struct part *p);
 static void mc6821_free(struct part *p);
 
 static const struct partdb_entry_funcs mc6821_funcs = {
@@ -96,6 +98,11 @@ static const struct partdb_entry_funcs mc6821_funcs = {
 };
 
 const struct partdb_entry mc6821_part = { .name = "MC6821", .description = "Motorola | MC6821 PIA", .funcs = &mc6821_funcs };
+
+static const struct debug_feature mc6821_feature;
+static const struct debug_feature *features[] = { &mc6821_feature };
+static int mc6821_get_register_composite(void *sptr, int n, unsigned dsize, uint8_t *dest);
+static int mc6821_set_register_composite(void *sptr, int n, unsigned ssize, const uint8_t *src);
 
 static struct part *mc6821_allocate(void) {
 	struct MC6821 *pia = part_new(sizeof(*pia));
@@ -114,10 +121,16 @@ static struct part *mc6821_allocate(void) {
 	event_init(&pia->b.strobe_event, MACHINE_EVENT_LIST, DELEGATE_AS0(void, do_strobe_cx2, &pia->b));
 	event_init(&pia->b.restore_event, MACHINE_EVENT_LIST, DELEGATE_AS0(void, do_restore_cx2, &pia->b));
 
+	pia->debug.part.nfeatures = ARRAY_N_ELEMENTS(features);
+	pia->debug.part.feature = features;
+	pia->debug.part.get_register_composite = DELEGATE_AS3(int, int, unsigned, uint8p, mc6821_get_register_composite, pia);
+	pia->debug.part.set_register_composite = DELEGATE_AS3(int, int, unsigned, cuint8p, mc6821_set_register_composite, pia);
+
+
 	return p;
 }
 
-static _Bool mc6821_finish(struct part *p) {
+static bool mc6821_finish(struct part *p) {
 	struct MC6821 *pia = (struct MC6821 *)p;
 
 	if (pia->a.irq_event.next == &pia->a.irq_event) {
@@ -184,18 +197,18 @@ void mc6821_reset(struct MC6821 *pia) {
 	mc6821_update_b_state(pia);
 }
 
-void mc6821_set_cx1(struct MC6821_side *side, _Bool level) {
+void mc6821_set_cx1(struct MC6821_side *side, bool level) {
 	if (level == side->cx1)
 		return;
 	side->cx1 = level;
-	_Bool active_high = side->control_register & 0x02;
+	bool active_high = side->control_register & 0x02;
 	if (active_high == level) {
 		if ((side->control_register & 0x38) == 0x28) {
 			// Read/Write Strobe with Cx1 Restore
 			side->cx2_out_source = side->cx2_out_sink = 1;
 			DELEGATE_SAFE_CALL(side->control_postwrite);
 		}
-		_Bool irq1_enabled = side->control_register & 0x01;
+		bool irq1_enabled = side->control_register & 0x01;
 		side->irq1_received = 0x80;
 		if (irq1_enabled) {
 			// Figure 13, tRS3 = 1µs
@@ -389,7 +402,7 @@ static void do_restore_cx2(void *sptr) {
 	DELEGATE_SAFE_CALL(side->control_postwrite);
 }
 
-static void mc6821_update_cx2_state(struct MC6821_side *side, _Bool level) {
+static void mc6821_update_cx2_state(struct MC6821_side *side, bool level) {
 	// Bit 5 set configures Cx2 as output
 	if (side->control_register & 0x20) {
 		side->irq2_received = 0;
@@ -398,9 +411,9 @@ static void mc6821_update_cx2_state(struct MC6821_side *side, _Bool level) {
 	if (level == side->cx2)
 		return;
 	side->cx2 = level;
-	_Bool active_high = side->control_register & 0x10;
+	bool active_high = side->control_register & 0x10;
 	if (active_high == level) {
-		_Bool irq2_enabled = side->control_register & 0x08;
+		bool irq2_enabled = side->control_register & 0x08;
 		side->irq2_received = 0x40;
 		if (irq2_enabled) {
 			// Figure 13, tRS3 = 1µs
@@ -410,5 +423,93 @@ static void mc6821_update_cx2_state(struct MC6821_side *side, _Bool level) {
 		} else {
 			side->irq = side->control_register & 0x80;
 		}
+	}
+}
+
+// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+static const struct debug_feature_field feature_type_mc6821_side_fields[] = {
+	{ .name = "DDR", .start = 16, .end = 23, .type = &debug_feature_type_uint8 },
+	{ .name = "PDR", .start = 8, .end = 15, .type = &debug_feature_type_uint8 },
+	{ .name = "CR", .start = 0, .end = 7, .type = &debug_feature_type_uint8 },
+};
+
+static const struct debug_feature_type feature_type_mc6821_side = {
+        .type = debug_feature_base_type_struct,
+        .id = "mc6821_side",
+        .size = 3,
+        .as_struct = {
+                .nfields = ARRAY_N_ELEMENTS(feature_type_mc6821_side_fields),
+                .field = feature_type_mc6821_side_fields
+        }
+};
+
+static const struct debug_feature_field feature_type_mc6821_fields[] = {
+	{ .name = "a", .start = 24, .end = 47, .type = &feature_type_mc6821_side },
+	{ .name = "b", .start = 0, .end = 23, .type = &feature_type_mc6821_side },
+};
+
+static const struct debug_feature_type feature_type_mc6821 = {
+        .type = debug_feature_base_type_struct,
+        .id = "mc6821",
+        .size = 6,
+        .as_struct = {
+                .nfields = ARRAY_N_ELEMENTS(feature_type_mc6821_fields),
+                .field = feature_type_mc6821_fields
+        }
+};
+
+static const struct debug_feature_type *feature_types[] = {
+	&feature_type_mc6821_side,
+	&feature_type_mc6821,
+};
+
+static const struct debug_feature_reg feature_regs[] = {
+	{ .name = NULL, .bitsize = 48, .type = &feature_type_mc6821, .group = "pia" },
+};
+
+static const struct debug_feature mc6821_feature = {
+	"uk.org.6809.gdb.mc6821",
+	.ntypes = ARRAY_N_ELEMENTS(feature_types), .type = feature_types,
+	.nregs = ARRAY_N_ELEMENTS(feature_regs), .reg = feature_regs
+};
+
+static int mc6821_get_register_composite(void *sptr, int n, unsigned dsize, uint8_t *dest) {
+	struct MC6821 *pia = sptr;
+	// error out for any register where get_register() should have been called
+	switch (n) {
+	default:
+		LOG_MOD_ERROR("mc6821", "invalid composite register read: %d\n", n);
+		exit(EXIT_FAILURE);
+	case 0:
+		assert(dsize >= 6);
+		dest[0] = pia->a.direction_register;
+		dest[1] = pia->a.output_register;
+		dest[2] = pia->a.control_register;
+		dest[3] = pia->b.direction_register;
+		dest[4] = pia->b.output_register;
+		dest[5] = pia->b.control_register;
+		return 6;
+	}
+}
+
+static int mc6821_set_register_composite(void *sptr, int n, unsigned ssize, const uint8_t *src) {
+	struct MC6821 *pia = sptr;
+	// error out for any register where set_register() should have been called
+	switch (n) {
+	default:
+		LOG_MOD_ERROR("mc6821", "invalid composite register write: %d\n", n);
+		exit(EXIT_FAILURE);
+	case 0:
+		assert(ssize >= 6);
+		pia->a.direction_register = src[0];
+		pia->a.output_register = src[1];
+		mc6821_update_a_state(pia);
+		mc6821_write(pia, 1, src[2]);
+		pia->b.direction_register = src[3];
+		pia->b.output_register = src[4];
+		mc6821_update_b_state(pia);
+		mc6821_write(pia, 3, src[5]);
+		return 6;
 	}
 }

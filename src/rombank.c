@@ -1,8 +1,8 @@
 /** \file
  *
- *  \brief ROM.
+ *  \brief ROM bank support.
  *
- *  \copyright Copyright 2024 Ciaran Anscomb
+ *  \copyright Copyright 2024-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -35,7 +35,9 @@
 #include "crclist.h"
 #include "fs.h"
 #include "logging.h"
+#include "rom.h"
 #include "rombank.h"
+#include "symtab.h"
 
 #ifdef HAVE_WASM
 #include "wasm/wasm.h"
@@ -74,12 +76,15 @@ struct rombank *rombank_new(unsigned d_width, unsigned slot_size, unsigned nslot
 	}
 	rb->combined_crc32 = CRC32_RESET;
 
+	symtab_init(&rb->symtab);
+
 	return rb;
 }
 
 void rombank_free(struct rombank *rb) {
 	if (!rb)
 		return;
+	symtab_clear(&rb->symtab);
 	for (unsigned i = 0; i < rb->nslots; i++) {
 		free(rb->slot[i].filename);
 		free(rb->d[i]);
@@ -115,9 +120,13 @@ void rombank_report(struct rombank *rb, const char *par, const char *name) {
 		if (rb->d[i]) {
 			LOG_PRINT("CRC32 0x%08x FILE %s", rb->slot[i].crc32, basename);
 			if (rb->slot[i].offset > 0) {
-				LOG_PRINT(" +0x%06lx ", (unsigned long)rb->slot[i].offset);
+				LOG_PRINT(" +0x%06lx", (unsigned long)rb->slot[i].offset);
 			}
 			LOG_PRINT("\n");
+			struct rom_meta *rm = rom_meta_by_crc32(rb->slot[i].crc32, rb->slot_size);
+			if (rm) {
+				LOG_PRINT("\tSlot %3u: %s\n", i, rm->description);
+			}
 			++npopulated;
 		} else {
 			LOG_PRINT("(unpopulated)\n");
@@ -125,14 +134,18 @@ void rombank_report(struct rombank *rb, const char *par, const char *name) {
 	}
 	if (npopulated > 1) {
 		LOG_PRINT("\tCombined: CRC32 0x%08x\n", rb->combined_crc32);
+		struct rom_meta *rm = rom_meta_by_crc32(rb->combined_crc32, npopulated * rb->slot_size);
+		if (rm) {
+			LOG_PRINT("\tCombined: %s\n", rm->description);
+		}
 	}
 }
 
 // Verify ROM bank CRC.  Pass negative slot id to check combined CRC.
 
-_Bool rombank_verify_crc(struct rombank *rb, const char *name, int slot,
-			 const char *crclist, _Bool force, uint32_t *crc32) {
-	_Bool present = 0;
+bool rombank_verify_crc(struct rombank *rb, const char *name, int slot,
+			 const char *crclist, bool force, uint32_t *crc32) {
+	bool present = 0;
 	uint32_t check_crc32 = CRC32_RESET;
 	if (slot < 0) {
 		check_crc32 = rb->combined_crc32;
@@ -148,11 +161,16 @@ _Bool rombank_verify_crc(struct rombank *rb, const char *name, int slot,
 		present = 1;
 	}
 
-	_Bool valid = present && crclist_match(crclist, check_crc32);
-	_Bool forced = present && !valid && force;
+	bool valid = present && crclist_match(crclist, check_crc32);
+	bool forced = present && !valid && force;
 
 	if (forced) {
 		LOG_DEBUG(1, "\t%s CRC32 forced to 0x%08x\n", name, *crc32);
+		symtab_clear(&rb->symtab);
+		struct rom_meta *rm = rom_meta_by_crc32(*crc32, 16384);
+		if (rm && rm->symtab) {
+			symtab_include(&rb->symtab, rm->symtab);
+		}
 		return 1;
 	}
 
@@ -261,10 +279,15 @@ static void recompute_crc32(struct rombank *rb) {
 	assert(rb != NULL);
 	assert(rb->d != NULL);
 	rb->combined_crc32 = CRC32_RESET;
+	symtab_clear(&rb->symtab);
 	for (unsigned i = 0; i < rb->nslots; i++) {
 		rb->slot[i].crc32 = CRC32_RESET;
 		if (rb->d[i]) {
 			rb->slot[i].crc32 = crc32_block(CRC32_RESET, rb->d[i], rb->slot_size);
+			struct rom_meta *rm = rom_meta_by_crc32(rb->slot[i].crc32, rb->slot_size);
+			if (rm && rm->symtab) {
+				symtab_include(&rb->symtab, rm->symtab);
+			}
 			rb->combined_crc32 = crc32_block(rb->combined_crc32, rb->d[i], rb->slot_size);
 		}
 	}

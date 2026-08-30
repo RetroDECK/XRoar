@@ -2,7 +2,7 @@
  *
  *  \brief Dragon/CoCo cartridge support.
  *
- *  \copyright Copyright 2005-2025 Ciaran Anscomb
+ *  \copyright Copyright 2005-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -38,6 +38,7 @@
 #include "logging.h"
 #include "machine.h"
 #include "part.h"
+#include "rom.h"
 #include "rombank.h"
 #include "romlist.h"
 #include "serialise.h"
@@ -60,8 +61,8 @@ static const struct ser_struct ser_struct_cart_config[] = {
 	SER_ID_STRUCT_UNHANDLED(CART_CONFIG_SER_MPI_LOAD_SLOT),
 };
 
-static _Bool cart_config_read_elem(void *sptr, struct ser_handle *sh, int tag);
-static _Bool cart_config_write_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool cart_config_read_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool cart_config_write_elem(void *sptr, struct ser_handle *sh, int tag);
 
 static const struct ser_struct_data cart_config_ser_struct_data = {
 	.elems = ser_struct_cart_config,
@@ -82,8 +83,8 @@ static const struct ser_struct ser_struct_cart[] = {
 	SER_ID_STRUCT_TYPE(4, ser_type_event,  struct cart, firq_event),
 };
 
-static _Bool cart_read_elem(void *sptr, struct ser_handle *sh, int tag);
-static _Bool cart_write_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool cart_read_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool cart_write_elem(void *sptr, struct ser_handle *sh, int tag);
 
 // External; struct data nested by Dragon/CoCo carts:
 const struct ser_struct_data cart_ser_struct_data = {
@@ -112,10 +113,10 @@ static struct cart_config *rom_cart_config = NULL;
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-static uint8_t cart_rom_read(struct cart *c, uint16_t A, _Bool P2, _Bool R2, uint8_t D);
-static uint8_t cart_rom_write(struct cart *c, uint16_t A, _Bool P2, _Bool R2, uint8_t D);
+static uint8_t cart_rom_read(struct cart *c, uint16_t A, bool P2, bool R2, uint8_t D);
+static uint8_t cart_rom_write(struct cart *c, uint16_t A, bool P2, bool R2, uint8_t D);
 static void do_firq(void *);
-static _Bool cart_rom_has_interface(struct cart *c, const char *ifname);
+static bool cart_rom_has_interface(struct cart *c, const char *ifname);
 
 /**************************************************************************/
 
@@ -137,256 +138,7 @@ struct cart_fingerprint {
 	off_t size;
 	uint32_t crc32;
 	const char *type;
-	_Bool no_autorun;  // e.g., DOS ROMs
-};
-
-static struct cart_fingerprint cart_special[] = {
-
-	// DragonDOS cartridges
-
-	{
-		.name = "DragonDOS 1.0 (Dragon Data Ltd)",
-		.size = 0x2000,
-		.crc32 = 0xb44536f6,
-		.type = "dragondos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "DragonDOS 1.3A (Dragon Data Ltd)",
-		.size = 0x2000,
-		.crc32 = 0x67bd6e27,
-		.type = "dragondos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "DragonDOS 1.5 (Dragon Data Ltd)",
-		.size = 0x2000,
-		.crc32 = 0x0d1b492c,
-		.type = "dragondos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "DragonDOS 4.0 (Eurohard S.A.)",
-		.size = 0x2000,
-		.crc32 = 0x14f4c54a,
-		.type = "dragondos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "DragonDOS 4.1 (Eurohard S.A.)",
-		.size = 0x2000,
-		.crc32 = 0x16d25658,
-		.type = "dragondos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "DragonDOS 4.2 (Eurohard S.A.)",
-		.size = 0x2000,
-		.crc32 = 0x6bb0b4bb,
-		.type = "dragondos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "DOSplus 4.8 (S3)",
-		.size = 0x2000,
-		.crc32 = 0xd4d954a0,
-		.type = "dragondos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "DOSplus 4.9B (S3)",
-		.size = 0x2000,
-		.crc32 = 0x7c6dfca8,
-		.type = "dragondos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "SuperDOS E4 (PNP)",
-		.size = 0x2000,
-		.crc32 = 0x8023c1c8,
-		.type = "dragondos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "SuperDOS E5 (PNP)",
-		.size = 0x2000,
-		.crc32 = 0x460b703a,
-		.type = "dragondos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "SuperDOS E6 (PNP)",
-		.size = 0x2000,
-		.crc32 = 0x8c1d6c45,
-		.type = "dragondos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "SuperDOS E7T (PNP)",
-		.size = 0x2000,
-		.crc32 = 0x5d7779b7,
-		.type = "rsdos",
-		.no_autorun = 1,
-	},
-
-	// Delta cartridges
-
-	{
-		.name = "Delta System 1A (Premier Microsystems)",
-		.size = 0x2000,
-		.crc32 = 0x149eb4dd,
-		.type = "delta",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "Delta System 2.0 (Premier Microsystems)",
-		.size = 0x2000,
-		.crc32 = 0x307fb37c,
-		.type = "delta",
-		.no_autorun = 1,
-	},
-
-	// RS-DOS cartridges
-
-	{
-		.name = "Disk Extended Colour BASIC 1.0 (Tandy)",
-		.size = 0x2000,
-		.crc32 = 0xb4f9968e,
-		.type = "rsdos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "Disk Extended Colour BASIC 1.1 (Tandy)",
-		.size = 0x2000,
-		.crc32 = 0x0b9c5415,
-		.type = "rsdos",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "DOS-400 (Prológica)",
-		.size = 0x2000,
-		.crc32 = 0xe9ad60a0,
-		.type = "rsdos",
-		.no_autorun = 1,
-	},
-
-	// IDE cartridges
-
-	{
-		.name = "HDB-DOS 1.5 Becker CoCo 3",
-		.size = 0x2000,
-		.crc32 = 0xe6f24735,
-		.type = "ide",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "HDB-DOS 1.4 DW3 CoCo 2",
-		.size = 0x2000,
-		.crc32 = 0xd7e7df0c,
-		.type = "ide",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "HDB-DOS 1.4 LBA",
-		.size = 0x2000,
-		.crc32 = 0xabf3a8dd,
-		.type = "ide",
-		.no_autorun = 1,
-	},
-
-	{
-		.name = "YA-DOS 0.5B Picard",
-		.size = 0x4000,
-		.crc32 = 0xdffc86c4,
-		.type = "ide",
-		.no_autorun = 1,
-	},
-
-	// CoCo 3 32K cartridges
-
-	{
-		.name = "Arkanoid (1987)(Taito)",
-		.size = 0x8000,
-		.crc32 = 0x2fab4955,
-		.type = "rom",
-	},
-
-	{
-		.name = "GFL Championship Football II (1988)(ZCT Systems)",
-		.size = 0x8000,
-		.crc32 = 0x899978e7,
-		.type = "rom",
-	},
-
-	{
-		.name = "RAD Warrior (1987)(Tandy)",
-		.size = 0x8000,
-		.crc32 = 0xc8b64049,
-		.type = "rom",
-	},
-
-	{
-		.name = "Rampage! (1989)(Activision)",
-		.size = 0x8000,
-		.crc32 = 0x09c2e97d,
-		.type = "rom",
-	},
-
-	{
-		.name = "Silpheed (1988)(Sierra)[coco 3]",
-		.size = 0x8000,
-		.crc32 = 0xccfd0a0c,
-		.type = "rom",
-	},
-
-	{
-		.name = "Super Pitfall (1988)(Activision)",
-		.size = 0x8000,
-		.crc32 = 0xe8e54cbe,
-		.type = "rom",
-	},
-
-	// Others
-
-	{
-		.name = "Blockdown (2021)(Teipen Mwnci)",
-		.size = 0x4000,
-		.crc32 = 0xabe7bb9e,
-		.type = "gmc",
-	},
-
-	{
-		// Ok actually the heuristic would be just fine with this one;
-		// I just wanted to list it ;)
-		.name = "Dunjunz (2020)(Teipen Mwnci)",
-		.size = 0x10000,
-		.crc32 = 0x58716b7f,
-		.type = "gmc",
-	},
-
-	{
-		.name = "Orchestra-90/CC (Tandy)",
-		.size = 0x2000,
-		.crc32 = 0x15fb39af,
-		.type = "orch90",
-	},
-
+	bool no_autorun;  // e.g., DOS ROMs
 };
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -443,7 +195,7 @@ static void deserialise_mpi_slot(struct cart_config *cc, struct ser_handle *sh, 
 	}
 }
 
-static _Bool cart_config_read_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool cart_config_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	struct cart_config *cc = sptr;
 	switch (tag) {
 	case CART_CONFIG_SER_MPI_LOAD_SLOT:
@@ -461,7 +213,7 @@ static _Bool cart_config_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	return 1;
 }
 
-static _Bool cart_config_write_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool cart_config_write_elem(void *sptr, struct ser_handle *sh, int tag) {
 	struct cart_config *cc = sptr;
 	switch (tag) {
 	case CART_CONFIG_SER_MPI_LOAD_SLOT:
@@ -601,23 +353,26 @@ static void cart_config_update_romcart(void) {
 				LOG_PRINT("\tcrc32 0x%x\n", crc32);
 			}
 		}
-		for (unsigned i = 0; i < ARRAY_N_ELEMENTS(cart_special); i++) {
-			if (cart_special[i].size == fsize &&
-			    cart_special[i].crc32 == crc32) {
-				LOG_MOD_DEBUG(1, "cart", "'%s': automatic cart type '%s'\n", cart_special[i].name, cart_special[i].type);
-				cc->type = xstrdup(cart_special[i].type);
+
+		// Is this known to the ROM metadata database?
+		struct rom_meta *rm = rom_meta_by_crc32(crc32, fsize);
+		if (rm && rm->part) {
+			const struct partdb_entry *pe = partdb_find_entry(rm->part);
+			if (partdb_ent_is_a(pe, "cart")) {
+				LOG_MOD_DEBUG(1, "cart", "'%s': type '%s'\n", rm->description, rm->part);
+				cc->type = xstrdup(rm->part);
 				// We ONLY recognise headerless files here,
 				// so flag that there's no need to try being
 				// over-smart about that.
 				cc->no_header = 1;
-				cc->autorun = !cart_special[i].no_autorun;
-				break;
+				cc->autorun = !rm->no_autorun;
 			}
 		}
+
 		// If not found, and cart size exceeds 16K, assume a
 		// banked ROM (so use GMC cart to handle it).
 		if (!cc->type && fsize > 0x4000) {
-			LOG_MOD_DEBUG(1, "cart", "'%s': automatic cart type 'gmc'\n", rom_cart_config->rom);
+			LOG_MOD_DEBUG(1, "cart", "'%s': type 'gmc'\n", rom_cart_config->rom);
 			cc->type = xstrdup("gmc");
 			cc->autorun = 1;
 		}
@@ -684,7 +439,7 @@ struct slist *cart_config_list_is_a(const char *is_a) {
 	return l;
 }
 
-void cart_config_print_all(FILE *f, _Bool all) {
+void cart_config_print_all(FILE *f, bool all) {
 	for (struct slist *l = config_list; l; l = l->next) {
 		struct cart_config *cc = l->data;
 		fprintf(f, "cart %s\n", cc->name);
@@ -730,7 +485,7 @@ static void cart_config_free(struct cart_config *cc) {
 	free(cc);
 }
 
-_Bool cart_config_remove(const char *name) {
+bool cart_config_remove(const char *name) {
 	struct cart_config *cc = cart_config_by_name(name);
 	if (!cc)
 		return 0;
@@ -779,7 +534,7 @@ struct cart *cart_create(const char *cc_name) {
 	return cart_create_from_config(cc);
 }
 
-_Bool cart_finish(struct part *p) {
+bool cart_finish(struct part *p) {
 	struct cart *c = (struct cart *)p;
 	if (c->firq_event.next == &c->firq_event) {
 		event_queue(&c->firq_event);
@@ -787,17 +542,17 @@ _Bool cart_finish(struct part *p) {
 	return 1;
 }
 
-_Bool cart_is_a(struct part *p, const char *name) {
+bool cart_is_a(struct part *p, const char *name) {
 	(void)p;
 	return strcmp(name, "cart") == 0;
 }
 
-_Bool dragon_cart_is_a(struct part *p, const char *name) {
+bool dragon_cart_is_a(struct part *p, const char *name) {
 	(void)p;
 	return strcmp(name, "dragon-cart") == 0 || cart_is_a(p, name);
 }
 
-static _Bool cart_read_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool cart_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	struct cart *c = sptr;
 	switch (tag) {
 	case CART_SER_CART_CONFIG:
@@ -811,7 +566,7 @@ static _Bool cart_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	return 1;
 }
 
-static _Bool cart_write_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool cart_write_elem(void *sptr, struct ser_handle *sh, int tag) {
 	struct cart *c = sptr;
 	switch (tag) {
 	case CART_SER_CART_CONFIG:
@@ -863,7 +618,7 @@ void cart_rom_initialise(struct part *p, void *options) {
 	c->config = cc;
 }
 
-_Bool cart_rom_finish(struct part *p) {
+bool cart_rom_finish(struct part *p) {
 	struct cart *c = (struct cart *)p;
 	struct cart_config *cc = c->config;
 
@@ -937,21 +692,21 @@ void cart_rom_init(struct cart *c) {
 	c->has_interface = cart_rom_has_interface;
 }
 
-static uint8_t cart_rom_read(struct cart *c, uint16_t A, _Bool P2, _Bool R2, uint8_t D) {
+static uint8_t cart_rom_read(struct cart *c, uint16_t A, bool P2, bool R2, uint8_t D) {
 	(void)P2;
 	if (R2)
 		rombank_d8(c->ROM, A, &D);
 	return D;
 }
 
-static uint8_t cart_rom_write(struct cart *c, uint16_t A, _Bool P2, _Bool R2, uint8_t D) {
+static uint8_t cart_rom_write(struct cart *c, uint16_t A, bool P2, bool R2, uint8_t D) {
 	(void)P2;
 	if (R2)
 		rombank_d8(c->ROM, A, &D);
 	return D;
 }
 
-void cart_rom_reset(struct cart *c, _Bool hard) {
+void cart_rom_reset(struct cart *c, bool hard) {
 	if (hard) {
 		rombank_reset(c->ROM);
 	}
@@ -980,7 +735,7 @@ void cart_rom_detach(struct cart *c) {
 
 // Toggles the cartridge interrupt line.
 static void do_firq(void *data) {
-	static _Bool level = 0;
+	static bool level = 0;
 	struct cart *c = data;
 	DELEGATE_SAFE_CALL(c->signal_firq, level);
 	event_queue_dt(&c->firq_event, EVENT_MS(100));
@@ -989,7 +744,7 @@ static void do_firq(void *data) {
 
 /* Default has_interface() - no interfaces supported */
 
-static _Bool cart_rom_has_interface(struct cart *c, const char *ifname) {
+static bool cart_rom_has_interface(struct cart *c, const char *ifname) {
 	(void)c;
 	(void)ifname;
 	return 0;

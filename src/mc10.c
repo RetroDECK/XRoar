@@ -2,7 +2,7 @@
  *
  *  \brief Tandy MC-10 machine.
  *
- *  \copyright Copyright 2021-2025 Ciaran Anscomb
+ *  \copyright Copyright 2021-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -34,6 +34,7 @@
 #include "cart.h"
 #include "crc32.h"
 #include "crclist.h"
+#include "gdb.h"
 #include "keyboard.h"
 #include "logging.h"
 #include "machine.h"
@@ -49,15 +50,17 @@
 #include "romlist.h"
 #include "serialise.h"
 #include "sound.h"
+#include "symtab.h"
 #include "tape.h"
 #include "ui.h"
+#include "vdg_pal.h"
 #include "vdg_palette.h"
 #include "vo.h"
 #include "xroar.h"
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-struct machine_mc10 {
+struct mc10 {
 	struct machine machine;
 
 	struct MC6801 *CPU;
@@ -72,7 +75,7 @@ struct machine_mc10 {
 
 	unsigned ram0_inhibit_bit;
 
-	_Bool inverted_text;
+	bool inverted_text;
 	struct mc10_cart *cart;
 	unsigned configured_frameskip;
 	unsigned frameskip;
@@ -82,11 +85,17 @@ struct machine_mc10 {
 	int cycles;
 
 	// Debug
-	struct bp_session *bp_session;
-	_Bool single_step;
+	bool single_step;
 	int stop_signal;
+#ifdef WANT_GDB_TARGET
+	struct gdb_interface *gdb_interface;
+#endif
+	struct bp_breakpoint_set breakpoint_set;
+	struct bp_watchpoint_set watchpoint_set;
 
 	struct tape_interface *tape_interface;
+	DELEGATE_T1(void, float) tape_update_audio;
+
 	struct printer_interface *printer_interface;
 
 	struct {
@@ -96,11 +105,14 @@ struct machine_mc10 {
 		unsigned rows;
 	} keyboard;
 
+	// Optional PAL logic interposing VDG
+	struct vdg_pal vdg_pal;
+
 	// UI message receipt
 	int msgr_client_id;
 
 	// Useful configuration side-effect tracking
-	_Bool has_bas;
+	bool has_bas;
 	uint32_t crc_bas;
 };
 
@@ -111,13 +123,13 @@ static const struct ser_struct ser_struct_mc10[] = {
 	SER_ID_STRUCT_NEST(1, &machine_ser_struct_data),
 	SER_ID_STRUCT_UNHANDLED(MC10_SER_RAM),
 	SER_ID_STRUCT_UNHANDLED(MC10_SER_RAM_SIZE),
-	SER_ID_STRUCT_ELEM(4, struct machine_mc10, inverted_text),
-	SER_ID_STRUCT_ELEM(5, struct machine_mc10, video_mode),
-	SER_ID_STRUCT_ELEM(6, struct machine_mc10, video_attr),
+	SER_ID_STRUCT_ELEM(4, struct mc10, inverted_text),
+	SER_ID_STRUCT_ELEM(5, struct mc10, video_mode),
+	SER_ID_STRUCT_ELEM(6, struct mc10, video_attr),
 };
 
-static _Bool mc10_read_elem(void *sptr, struct ser_handle *sh, int tag);
-static _Bool mc10_write_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool mc10_read_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool mc10_write_elem(void *sptr, struct ser_handle *sh, int tag);
 
 static const struct ser_struct_data mc10_ser_struct_data = {
 	.elems = ser_struct_mc10,
@@ -159,7 +171,7 @@ static void mc10_config_complete(struct machine_config *mc) {
 	}
 }
 
-static _Bool mc10_is_working_config(struct machine_config *mc) {
+static bool mc10_is_working_config(struct machine_config *mc) {
 	if (!mc)
 		return 0;
 	if (mc->bas_rom) {
@@ -175,32 +187,39 @@ static _Bool mc10_is_working_config(struct machine_config *mc) {
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-static _Bool mc10_has_interface(struct part *p, const char *ifname);
+static bool mc10_has_interface(struct part *p, const char *ifname);
 static void mc10_attach_interface(struct part *p, const char *ifname, void *intf);
 
 static void mc10_connect_cart(struct part *p);
 static void mc10_insert_cart(struct machine *m, struct cart *c);
 static void mc10_remove_cart(struct machine *m);
 
-static void mc10_reset(struct machine *m, _Bool hard);
+static void mc10_reset(struct machine *m, bool hard);
 static enum machine_run_state mc10_run(struct machine *m, int ncycles);
 static void mc10_single_step(struct machine *m);
 static void mc10_signal(struct machine *m, int sig);
-static void mc10_trap(void *sptr);
-static void mc10_bp_add_n(struct machine *m, struct machine_bp *list, int n, void *sptr);
-static void mc10_bp_remove_n(struct machine *m, struct machine_bp *list, int n);
 static uint8_t mc10_read_byte(struct machine *m, unsigned A, uint8_t D);
 static void mc10_write_byte(struct machine *m, unsigned A, uint8_t D);
 static void mc10_op_rts(struct machine *m);
 static void mc10_dump_ram(struct machine *m, FILE *fd);
+static int32_t mc10_get_symbol(struct machine *m, const char *label);
+static void mc10_add_breakpoint(struct machine *m, uint32_t A,
+				DELEGATE_T2(void, bool, uint32) handler);
+static void mc10_remove_breakpoint(struct machine *m, int32_t A,
+				   DELEGATE_T2(void, bool, uint32) handler);
+static void mc10_add_watchpoint(struct machine *m, bool RnW,
+				uint32_t Astart, uint32_t Aend,
+				DELEGATE_T2(void, bool, uint32) handler);
+static void mc10_remove_watchpoint(struct machine *m, int RnW,
+				   int32_t Astart, uint32_t Aend,
+				   DELEGATE_T2(void, bool, uint32) handler);
 
-static void mc10_vdg_hs(void *sptr, _Bool level);
-static void mc10_vdg_fs(void *sptr, _Bool level);
+static void mc10_vdg_fs(void *sptr, bool level);
 static void mc10_vdg_render_line(void *sptr, unsigned burst, unsigned npixels, uint8_t const *data);
 static void mc10_vdg_fetch_handler(void *sptr, uint16_t A, int nbytes, uint16_t *dest);
 static void mc10_vdg_update_mode(void *sptr);
 
-static void mc10_mem_cycle(void *sptr, _Bool RnW, uint16_t A);
+static void mc10_mem_cycle(void *sptr, bool RnW, uint16_t A);
 
 static void mc10_ui_set_keymap(void *, int tag, void *smsg);
 static void mc10_ui_set_picture(void *, int tag, void *smsg);
@@ -210,16 +229,12 @@ static void *mc10_get_interface(struct machine *m, const char *ifname);
 static void mc10_ui_set_frameskip(void *, int tag, void *smsg);
 static void mc10_ui_set_ratelimit(void *, int tag, void *smsg);
 
-static void mc10_print_byte(void *);
+static void mc10_print_byte(void *, bool RnW, uint32_t A);
 static void mc10_keyboard_update(void *sptr);
 static void mc10_update_tape_input(void *sptr, float value);
 static void mc10_mc6803_port2_postwrite(void *sptr);
 
-static void cart_nmi(void *sptr, _Bool level);
-
-static struct machine_bp mc10_print_breakpoint[] = {
-	BP_MC10_ROM(.address = 0xf9d0, .handler = DELEGATE_INIT(mc10_print_byte, NULL) ),
-};
+static void cart_nmi(void *sptr, bool level);
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -227,7 +242,7 @@ static struct machine_bp mc10_print_breakpoint[] = {
 
 static struct part *mc10_allocate(void);
 static void mc10_initialise(struct part *p, void *options);
-static _Bool mc10_finish(struct part *p);
+static bool mc10_finish(struct part *p);
 static void mc10_free(struct part *p);
 
 static const struct partdb_entry_funcs mc10_funcs = {
@@ -244,11 +259,11 @@ static const struct partdb_entry_funcs mc10_funcs = {
 const struct machine_partdb_entry mc10_part = { .partdb_entry = { .name = "mc10", .description = "Tandy | Micro Colour Computer MC-10", .funcs = &mc10_funcs }, .config_complete = mc10_config_complete, .is_working_config = mc10_is_working_config, .cart_arch = "mc10-cart" };
 
 static struct part *mc10_allocate(void) {
-        struct machine_mc10 *mp = part_new(sizeof(*mp));
+        struct mc10 *mp = part_new(sizeof(*mp));
         struct machine *m = &mp->machine;
         struct part *p = &m->part;
 
-        *mp = (struct machine_mc10){0};
+        *mp = (struct mc10){0};
 
 	m->has_interface = mc10_has_interface;
 	m->attach_interface = mc10_attach_interface;
@@ -259,12 +274,15 @@ static struct part *mc10_allocate(void) {
 	m->run = mc10_run;
 	m->single_step = mc10_single_step;
 	m->signal = mc10_signal;
-	m->bp_add_n = mc10_bp_add_n;
-	m->bp_remove_n = mc10_bp_remove_n;
 	m->read_byte = mc10_read_byte;
 	m->write_byte = mc10_write_byte;
 	m->op_rts = mc10_op_rts;
 	m->dump_ram = mc10_dump_ram;
+	m->debug.get_symbol = mc10_get_symbol;
+	m->debug.add_breakpoint = mc10_add_breakpoint;
+	m->debug.remove_breakpoint = mc10_remove_breakpoint;
+	m->debug.add_watchpoint = mc10_add_watchpoint;
+	m->debug.remove_watchpoint = mc10_remove_watchpoint;
 
 	m->get_interface = mc10_get_interface;
 
@@ -273,7 +291,7 @@ static struct part *mc10_allocate(void) {
 	return p;
 }
 
-static void create_ram(struct machine_mc10 *mp) {
+static void create_ram(struct mc10 *mp) {
 	struct machine *m = &mp->machine;
 	struct part *p = &m->part;
 	struct machine_config *mc = m->config;
@@ -335,7 +353,7 @@ static void mc10_initialise(struct part *p, void *options) {
         struct machine_config *mc = options;
         assert(mc != NULL);
 
-        struct machine_mc10 *mp = (struct machine_mc10 *)p;
+        struct mc10 *mp = (struct mc10 *)p;
         struct machine *m = &mp->machine;
 
         mc10_config_complete(mc);
@@ -354,8 +372,8 @@ static void mc10_initialise(struct part *p, void *options) {
 	m->keyboard.type = mc->keymap;
 }
 
-static _Bool mc10_finish(struct part *p) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)p;
+static bool mc10_finish(struct part *p) {
+	struct mc10 *mp = (struct mc10 *)p;
 	struct machine *m = &mp->machine;
 	struct machine_config *mc = m->config;
 
@@ -389,6 +407,15 @@ static _Bool mc10_finish(struct part *p) {
 	ui_messenger_join_group(mp->msgr_client_id, ui_tag_frameskip, MESSENGER_NOTIFY_DELEGATE(mc10_ui_set_frameskip, mp));
 	ui_messenger_join_group(mp->msgr_client_id, ui_tag_ratelimit, MESSENGER_NOTIFY_DELEGATE(mc10_ui_set_ratelimit, mp));
 
+	memcpy(&m->debug.cpu, &mp->CPU->debug.cpu, sizeof(m->debug.cpu));
+	m->debug.target = debug_target_new(m->debug.cpu.architecture, m->debug.cpu.endian);
+        debug_target_add_part(m->debug.target, NULL, &mp->CPU->debug.part);
+#ifdef WANT_GDB_TARGET
+	if (xroar.cfg.debug.gdb_pseudo_regs) {
+	}
+	m->debug.target_xml = debug_target_xml(m->debug.target);
+#endif
+
 	// ROM
 	mp->ROM0 = rombank_new(8, 8192, 1);
 
@@ -421,11 +448,6 @@ static _Bool mc10_finish(struct part *p) {
 	mp->CPU->port2.preread = DELEGATE_AS0(void, mc10_keyboard_update, mp);
 	mp->CPU->port2.postwrite = DELEGATE_AS0(void, mc10_mc6803_port2_postwrite, mp);
 
-	// Breakpoint session
-	mp->bp_session = bp_session_new(m);
-	assert(mp->bp_session != NULL);  // this shouldn't fail
-	mp->bp_session->trap_handler = DELEGATE_AS0(void, mc10_trap, m);
-
 	// XXX probably need a more generic sound interface reset call, but for
 	// now bodge this - other machines will have left this pointing to
 	// something that no longer works if we switched to MC-10 afterwards
@@ -433,24 +455,24 @@ static _Bool mc10_finish(struct part *p) {
 
 	// VDG
 
-	// This only affects how PAL signal padding works, and for now I'm
-	// going to assume it's like the CoCo.
-	mp->VDG->is_coco = 1;
-	_Bool is_pal = (mc->tv_standard == TV_PAL);
-	mp->VDG->is_pal = is_pal;
-
-	mp->VDG->signal_hs = DELEGATE_AS1(void, bool, mc10_vdg_hs, mp);
         mp->VDG->signal_fs = DELEGATE_AS1(void, bool, mc10_vdg_fs, mp);
         mp->VDG->render_line = DELEGATE_AS3(void, unsigned, unsigned, uint8cp, mc10_vdg_render_line, mp);
         mp->VDG->fetch_data = DELEGATE_AS3(void, uint16, int, uint16p, mc10_vdg_fetch_handler, mp);
 	ui_update_state(-1, ui_tag_tv_input, mc->tv_input, NULL);
 	ui_update_state(-1, ui_tag_vdg_inverse, mp->inverted_text, NULL);
 
-	// Active area is constant
-	{
-		int x = VDG_tWHS + VDG_tBP + VDG_tLB;
-		int y = VDG_ACTIVE_AREA_START + (is_pal ? 24 : 0);
-		DELEGATE_SAFE_CALL(mp->vo->set_active_area, x, y, 512, 192);
+	// PAL overrides
+	// For now I'm going to assume that PAL padding works like the CoCo.
+	if (mc->tv_standard == TV_PAL) {
+		vdg_pal_init(&mp->vdg_pal, mp->VDG);
+		mp->vdg_pal.pal_stop_0 = 16;
+		mp->vdg_pal.pal_delay_0 = 24;
+		mp->vdg_pal.pal_stop_1 = 256;
+		mp->vdg_pal.pal_delay_1 = 26;
+		// mp->hs_invert = 1;
+		DELEGATE_SAFE_CALL(mp->vo->set_active_area, VDG_tWHS + VDG_tBP + VDG_tLB, VDG_ACTIVE_AREA_START + 24, 512, 192);
+	} else {
+		DELEGATE_SAFE_CALL(mp->vo->set_active_area, VDG_tWHS + VDG_tBP + VDG_tLB, VDG_ACTIVE_AREA_START, 512, 192);
 	}
 
 	// Configure composite video
@@ -510,41 +532,45 @@ static _Bool mc10_finish(struct part *p) {
 	// Printer interface
 	mp->printer_interface = printer_interface_new();
 
+	mp->tape_update_audio = DELEGATE_AS1(void, float, mc10_update_tape_input, mp);
+
 #ifdef WANT_GDB_TARGET
 	// GDB
-	/* if (xroar.cfg.gdb) {
-		mp->gdb_interface = gdb_interface_new(xroar.cfg.gdb_ip, xroar.cfg.gdb_port, m, mmp>bp_session);
-	} */
+	if (xroar.cfg.debug.gdb) {
+		mp->gdb_interface = gdb_interface_new(xroar.cfg.debug.gdb_ip, xroar.cfg.debug.gdb_port, m);
+	}
 #endif
+
+	// Until we serialise vdg_pal events:
+	mc6847_unpause(mp->VDG);
 
 	return 1;
 }
 
 // Called from part_free(), which handles freeing the struct itself
 static void mc10_free(struct part *p) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)p;
+	struct mc10 *mp = (struct mc10 *)p;
 	// Stop receiving any UI state updates
 	messenger_client_unregister(mp->msgr_client_id);
+	debug_target_free(mp->machine.debug.target);
 #ifdef WANT_GDB_TARGET
-	/* if (mp->gdb_interface) {
-	   gdb_interface_free(mp->gdb_interface);
-	   } */
+	if (mp->gdb_interface) {
+		gdb_interface_free(mp->gdb_interface);
+	}
+	sdsfree(mp->machine.debug.target_xml);
 #endif
 	if (mp->keyboard.interface) {
 		keyboard_interface_free(mp->keyboard.interface);
 	}
-	machine_bp_remove_list(&mp->machine, mc10_print_breakpoint);
+	machine_remove_breakpoint_all(&mp->machine, NULL);
 	if (mp->printer_interface) {
 		printer_interface_free(mp->printer_interface);
-	}
-	if (mp->bp_session) {
-		bp_session_free(mp->bp_session);
 	}
 	rombank_free(mp->ROM0);
 }
 
-static _Bool mc10_read_elem(void *sptr, struct ser_handle *sh, int tag) {
-	struct machine_mc10 *mp = sptr;
+static bool mc10_read_elem(void *sptr, struct ser_handle *sh, int tag) {
+	struct mc10 *mp = sptr;
         struct part *p = &mp->machine.part;
 	size_t length = ser_data_length(sh);
 	switch (tag) {
@@ -583,8 +609,8 @@ static _Bool mc10_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	return 1;
 }
 
-static _Bool mc10_write_elem(void *sptr, struct ser_handle *sh, int tag) {
-	struct machine_mc10 *mp = sptr;
+static bool mc10_write_elem(void *sptr, struct ser_handle *sh, int tag) {
+	struct mc10 *mp = sptr;
 	(void)mp;
 	(void)sh;
 	switch (tag) {
@@ -601,15 +627,15 @@ static _Bool mc10_write_elem(void *sptr, struct ser_handle *sh, int tag) {
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-static _Bool mc10_has_interface(struct part *p, const char *ifname) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)p;
+static bool mc10_has_interface(struct part *p, const char *ifname) {
+	struct mc10 *mp = (struct mc10 *)p;
 	(void)mp;
 	(void)ifname;
 	return 0;
 }
 
 static void mc10_attach_interface(struct part *p, const char *ifname, void *intf) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)p;
+	struct mc10 *mp = (struct mc10 *)p;
 	(void)mp;
 	(void)ifname;
 	(void)intf;
@@ -618,7 +644,7 @@ static void mc10_attach_interface(struct part *p, const char *ifname, void *intf
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 static void mc10_connect_cart(struct part *p) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)p;
+	struct mc10 *mp = (struct mc10 *)p;
 	struct mc10_cart *cm = (struct mc10_cart *)part_component_by_id_is_a(p, "cart", "mc10-cart");
 	mp->cart = cm;
 	if (!cm) {
@@ -636,15 +662,15 @@ static void mc10_insert_cart(struct machine *m, struct cart *c) {
 }
 
 static void mc10_remove_cart(struct machine *m) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)m;
+	struct mc10 *mp = (struct mc10 *)m;
 	if (mp->cart) {
 		part_free(&mp->cart->cart.part);
 		mp->cart = NULL;
 	}
 }
 
-static void mc10_reset(struct machine *m, _Bool hard) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)m;
+static void mc10_reset(struct machine *m, bool hard) {
+	struct mc10 *mp = (struct mc10 *)m;
 	struct machine_config *mc = m->config;
 	if (hard) {
 		ram_clear(mp->RAM0, mc->ram_init);
@@ -660,15 +686,13 @@ static void mc10_reset(struct machine *m, _Bool hard) {
 	tape_reset(mp->tape_interface);
 	tape_set_motor(mp->tape_interface, 1);  // no motor control!
 	printer_reset(mp->printer_interface);
-	machine_bp_remove_list(m, mc10_print_breakpoint);
-	machine_bp_add_list(m, mc10_print_breakpoint, mp);
+	machine_remove_breakpoint_all(m, mp);
+	machine_add_breakpoint_sym(m, "serial.printchr", DELEGATE_AS2(void, bool, uint32, mc10_print_byte, mp));
 	mp->video_attr = 0;
 }
 
-#undef WANT_GDB_TARGET
-
 static enum machine_run_state mc10_run(struct machine *m, int ncycles) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)m;
+	struct mc10 *mp = (struct mc10 *)m;
 
 #ifdef WANT_GDB_TARGET
 	if (mp->gdb_interface) {
@@ -705,49 +729,27 @@ static enum machine_run_state mc10_run(struct machine *m, int ncycles) {
 }
 
 static void mc10_instruction_posthook(void *sptr) {
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	mp->single_step = 0;
 }
 
 static void mc10_single_step(struct machine *m) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)m;
+	struct mc10 *mp = (struct mc10 *)m;
 	mp->single_step = 1;
 	mp->CPU->running = 0;
-	mp->CPU->debug_cpu.instruction_posthook = DELEGATE_AS0(void, mc10_instruction_posthook, mp);
+	mp->CPU->instruction_posthook = DELEGATE_AS0(void, mc10_instruction_posthook, mp);
 	do {
 		mp->CPU->run(mp->CPU);
 	} while (mp->single_step);
-	mp->CPU->debug_cpu.instruction_posthook.func = NULL;
+	mp->CPU->instruction_posthook.func = NULL;
 	mc10_vdg_update_mode(mp);
 }
 
 static void mc10_signal(struct machine *m, int sig) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)m;
+	struct mc10 *mp = (struct mc10 *)m;
 	mc10_vdg_update_mode(mp);
 	mp->stop_signal = sig;
 	mp->CPU->running = 0;
-}
-
-static void mc10_trap(void *sptr) {
-        struct machine *m = sptr;
-        mc10_signal(m, MACHINE_SIGTRAP);
-}
-
-static void mc10_bp_add_n(struct machine *m, struct machine_bp *list, int n, void *sptr) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)m;
-	for (int i = 0; i < n; i++) {
-		if ((list[i].add_cond & BP_CRC_BAS) && (!mp->has_bas || !crclist_match(list[i].cond_crc_bas, mp->crc_bas)))
-			continue;
-		list[i].bp.handler.sptr = sptr;
-		bp_add(mp->bp_session, &list[i].bp);
-	}
-}
-
-static void mc10_bp_remove_n(struct machine *m, struct machine_bp *list, int n) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)m;
-	for (int i = 0; i < n; i++) {
-		bp_remove(mp->bp_session, &list[i].bp);
-	}
 }
 
 // Notes:
@@ -760,7 +762,7 @@ static void mc10_bp_remove_n(struct machine *m, struct machine_bp *list, int n) 
 // implement MC-10 carts, this is how it's going to be though.
 
 static uint8_t mc10_read_byte(struct machine *m, unsigned A, uint8_t D) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)m;
+	struct mc10 *mp = (struct mc10 *)m;
 
 	switch ((A >> 14) & 3) {
 	case 1:
@@ -801,7 +803,7 @@ static uint8_t mc10_read_byte(struct machine *m, unsigned A, uint8_t D) {
 }
 
 static void mc10_write_byte(struct machine *m, unsigned A, uint8_t D) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)m;
+	struct mc10 *mp = (struct mc10 *)m;
 
 	switch ((A >> 14) & 3) {
 	case 1:
@@ -844,7 +846,7 @@ static void mc10_write_byte(struct machine *m, unsigned A, uint8_t D) {
 }
 
 static void mc10_op_rts(struct machine *m) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)m;
+	struct mc10 *mp = (struct mc10 *)m;
 	unsigned int new_pc = m->read_byte(m, mp->CPU->reg_sp + 1, 0) << 8;
 	new_pc |= m->read_byte(m, mp->CPU->reg_sp + 2, 0);
 	mp->CPU->reg_sp += 2;
@@ -852,7 +854,7 @@ static void mc10_op_rts(struct machine *m) {
 }
 
 static void mc10_dump_ram(struct machine *m, FILE *fd) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)m;
+	struct mc10 *mp = (struct mc10 *)m;
 	struct ram *ram0 = mp->RAM0;
 	for (unsigned bank = 0; bank < ram0->nbanks; bank++) {
 		if (ram0->d && ram0->d[bank]) {
@@ -870,10 +872,57 @@ static void mc10_dump_ram(struct machine *m, FILE *fd) {
 	}
 }
 
+static int32_t mc10_get_symbol(struct machine *m, const char *label) {
+	struct mc10 *mp = (struct mc10 *)m;
+	int32_t A;
+	if ((A = sym_find(&mp->ROM0->symtab, label)) >= 0)
+		return A;
+	// XXX: search cartridge ROM too
+	return A;
+}
+
+static void mc10_add_breakpoint(struct machine *m, uint32_t A,
+				 DELEGATE_T2(void, bool, uint32) handler) {
+	struct part *p = &m->part;
+	struct mc10 *mp = (struct mc10 *)m;
+	if (!bp_breakpoint_add(&mp->breakpoint_set, A, handler)) {
+		LOG_MOD_WARN(p->partdb->name, "failed to add breakpoint @ 0x%04x\n", A);
+	}
+	if (mp->breakpoint_set.nbreakpoints) {
+		mp->CPU->instruction_hook = DELEGATE_AS1(void, uint32, bp_instruction_hook, &mp->breakpoint_set);
+	}
+}
+
+static void mc10_remove_breakpoint(struct machine *m, int32_t A,
+				    DELEGATE_T2(void, bool, uint32) handler) {
+	struct mc10 *mp = (struct mc10 *)m;
+	bp_breakpoint_remove(&mp->breakpoint_set, A, handler);
+	if (!mp->breakpoint_set.nbreakpoints) {
+		mp->CPU->instruction_hook.func = NULL;
+	}
+}
+
+static void mc10_add_watchpoint(struct machine *m, bool RnW,
+				  uint32_t Astart, uint32_t Aend,
+				  DELEGATE_T2(void, bool, uint32) handler) {
+	struct part *p = &m->part;
+	struct mc10 *mp = (struct mc10 *)m;
+	if (!bp_watchpoint_add(&mp->watchpoint_set, RnW, Astart, Aend, handler)) {
+		LOG_MOD_WARN(p->partdb->name, "failed to add watchpoint @ 0x%04x-0x%04x\n", Astart, Aend);
+	}
+}
+
+static void mc10_remove_watchpoint(struct machine *m, int RnW,
+				     int32_t Astart, uint32_t Aend,
+				     DELEGATE_T2(void, bool, uint32) handler) {
+	struct mc10 *mp = (struct mc10 *)m;
+	bp_watchpoint_remove(&mp->watchpoint_set, RnW, Astart, Aend, handler);
+}
+
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 static void mc10_ui_set_keymap(void *sptr, int tag, void *smsg) {
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	struct machine *m = &mp->machine;
 	struct ui_state_message *uimsg = smsg;
 	assert(tag == ui_tag_keymap);
@@ -896,7 +945,7 @@ static void mc10_ui_set_keymap(void *sptr, int tag, void *smsg) {
 }
 
 static void mc10_ui_set_picture(void *sptr, int tag, void *smsg) {
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	struct ui_state_message *uimsg = smsg;
 	assert(tag == ui_tag_picture);
 	int picture = ui_msg_adjust_value_range(uimsg, mp->vo->picture, VO_PICTURE_TITLE,
@@ -906,7 +955,7 @@ static void mc10_ui_set_picture(void *sptr, int tag, void *smsg) {
 }
 
 static void mc10_ui_set_tv_input(void *sptr, int tag, void *smsg) {
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	struct machine *m = &mp->machine;
 	struct machine_config *mc = m->config;
 	struct ui_state_message *uimsg = smsg;
@@ -934,7 +983,7 @@ static void mc10_ui_set_tv_input(void *sptr, int tag, void *smsg) {
 }
 
 static void mc10_ui_set_text_invert(void *sptr, int tag, void *smsg) {
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	struct ui_state_message *uimsg = smsg;
 	assert(tag == ui_tag_vdg_inverse);
 
@@ -944,28 +993,21 @@ static void mc10_ui_set_text_invert(void *sptr, int tag, void *smsg) {
 }
 
 static void *mc10_get_interface(struct machine *m, const char *ifname) {
-	struct machine_mc10 *mp = (struct machine_mc10 *)m;
+	struct mc10 *mp = (struct mc10 *)m;
 	if (0 == strcmp(ifname, "keyboard")) {
 		return mp->keyboard.interface;
 	} else if (0 == strcmp(ifname, "printer")) {
 		return mp->printer_interface;
 	} else if (0 == strcmp(ifname, "tape-update-audio")) {
-		return mc10_update_tape_input;
-	} else if (0 == strcmp(ifname, "bp-session")) {
-		return mp->bp_session;
+		return &mp->tape_update_audio;
 	}
 	return NULL;
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-static void mc10_vdg_hs(void *sptr, _Bool level) {
-	(void)sptr;
-	(void)level;
-}
-
-static void mc10_vdg_fs(void *sptr, _Bool level) {
-	struct machine_mc10 *mp = sptr;
+static void mc10_vdg_fs(void *sptr, bool level) {
+	struct mc10 *mp = sptr;
 	if (level) {
 		sound_update(mp->snd);
 		mp->frame--;
@@ -976,12 +1018,12 @@ static void mc10_vdg_fs(void *sptr, _Bool level) {
 }
 
 static void mc10_vdg_render_line(void *sptr, unsigned burst, unsigned npixels, uint8_t const *data) {
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	DELEGATE_CALL(mp->vo->render_line, burst, npixels, data);
 }
 
 static void mc10_vdg_fetch_handler(void *sptr, uint16_t A, int nbytes, uint16_t *dest) {
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	if (!dest)
 		return;
 	while (nbytes > 0) {
@@ -1004,17 +1046,17 @@ static void mc10_vdg_fetch_handler(void *sptr, uint16_t A, int nbytes, uint16_t 
 }
 
 static void mc10_vdg_update_mode(void *sptr) {
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	mc6847_set_mode(mp->VDG, mp->video_mode);
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-static void mc10_mem_cycle(void *sptr, _Bool RnW, uint16_t A) {
-	struct machine_mc10 *mp = sptr;
+static void mc10_mem_cycle(void *sptr, bool RnW, uint16_t A) {
+	struct mc10 *mp = sptr;
 	struct machine *m = &mp->machine;
 
-	_Bool SEL = 0;
+	bool SEL = 0;
 	if (mp->cart) {
 		if (RnW) {
 			mp->CPU->D = mp->cart->read(mp->cart, A, mp->CPU->D);
@@ -1028,19 +1070,14 @@ static void mc10_mem_cycle(void *sptr, _Bool RnW, uint16_t A) {
 		if (!SEL) {
 			mp->CPU->D = mc10_read_byte(m, A, mp->CPU->D);
 		}
-#ifdef WANT_GDB_TARGET
-		if (mp->bp_session->wp_read_list)
-			bp_wp_read_hook(mp->bp_session, A);
-#endif
 	} else {
 		if (!SEL) {
 			mc10_write_byte(m, A, mp->CPU->D);
 		}
-#ifdef WANT_GDB_TARGET
-		if (mp->bp_session->wp_write_list)
-			bp_wp_write_hook(mp->bp_session, A);
-#endif
 	}
+#ifdef WANT_GDB_TARGET
+	bp_check_watchpoints(&mp->watchpoint_set, RnW, A);
+#endif
 
 	int ncycles = 16;
 	mp->cycles -= ncycles;
@@ -1053,14 +1090,14 @@ static void mc10_mem_cycle(void *sptr, _Bool RnW, uint16_t A) {
 
 static void mc10_ui_set_frameskip(void *sptr, int tag, void *smsg) {
 	(void)tag;
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	struct ui_state_message *uimsg = smsg;
 	mp->configured_frameskip = mp->frameskip = uimsg->value;
 }
 
 static void mc10_ui_set_ratelimit(void *sptr, int tag, void *smsg) {
 	(void)tag;
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	struct ui_state_message *uimsg = smsg;
 	sound_set_ratelimit(mp->snd, uimsg->value);
 	if (uimsg->value) {
@@ -1074,8 +1111,10 @@ static void mc10_ui_set_ratelimit(void *sptr, int tag, void *smsg) {
 
 // MC-10 serial printing ROM hook
 
-static void mc10_print_byte(void *sptr) {
-	struct machine_mc10 *mp = sptr;
+static void mc10_print_byte(void *sptr, bool RnW, uint32_t A) {
+	struct mc10 *mp = sptr;
+	(void)RnW;
+	(void)A;
 	if (!mp->printer_interface)
 		return;
 	int byte = MC6801_REG_A(mp->CPU);
@@ -1085,7 +1124,7 @@ static void mc10_print_byte(void *sptr) {
 }
 
 static void mc10_keyboard_update(void *sptr) {
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	uint8_t shift_sink = (mp->CPU->port2.out_sink & (1<<1)) ? (1<<6) : 0;
 	struct keyboard_state state = {
 		.row_source = ~(1<<6) | shift_sink,
@@ -1108,7 +1147,7 @@ static void mc10_keyboard_update(void *sptr) {
 }
 
 static void mc10_update_tape_input(void *sptr, float value) {
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	sound_set_tape_level(mp->snd, value);
 	if (value >= 0.5) {
 		mp->CPU->port2.in_source &= ~(1<<4);
@@ -1120,14 +1159,14 @@ static void mc10_update_tape_input(void *sptr, float value) {
 }
 
 static void mc10_mc6803_port2_postwrite(void *sptr) {
-	struct machine_mc10 *mp = sptr;
+	struct mc10 *mp = sptr;
 	uint8_t port2 = MC6801_PORT_VALUE(&mp->CPU->port2);
 	tape_update_output(mp->tape_interface, (port2 & 1) ? 0xfc : 0);
 }
 
 /* Catridge signalling */
 
-static void cart_nmi(void *sptr, _Bool level) {
-	struct machine_mc10 *mp = sptr;
+static void cart_nmi(void *sptr, bool level) {
+	struct mc10 *mp = sptr;
 	MC6801_NMI_SET(mp->CPU, level);
 }

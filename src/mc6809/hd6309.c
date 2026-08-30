@@ -2,7 +2,7 @@
  *
  *  \brief Hitach HD6309 CPU.
  *
- *  \copyright Copyright 2012-2025 Ciaran Anscomb
+ *  \copyright Copyright 2012-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -74,8 +74,8 @@ static const struct ser_struct ser_struct_hd6309[] = {
 	SER_ID_STRUCT_ELEM(10, struct HD6309, tfm_dest_mod),
 };
 
-static _Bool hd6309_read_elem(void *sptr, struct ser_handle *sh, int tag);
-static _Bool hd6309_write_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool hd6309_read_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool hd6309_write_elem(void *sptr, struct ser_handle *sh, int tag);
 
 static const struct ser_struct_data hd6309_ser_struct_data = {
 	.elems = ser_struct_hd6309,
@@ -89,8 +89,6 @@ static const struct ser_struct_data hd6309_ser_struct_data = {
 /*
  * External interface
  */
-
-static void hd6309_set_pc(void *sptr, unsigned pc);
 
 static void hd6309_reset(struct MC6809 *cpu);
 static void hd6309_run(struct MC6809 *cpu);
@@ -109,7 +107,7 @@ static uint16_t ea_indexed(struct MC6809 *cpu);
 
 static void push_irq_registers(struct MC6809 *cpu);
 static void push_firq_registers(struct MC6809 *cpu);
-static void stack_irq_registers(struct MC6809 *cpu, _Bool entire);
+static void stack_irq_registers(struct MC6809 *cpu, bool entire);
 static void take_interrupt(struct MC6809 *cpu, uint8_t mask, uint16_t vec);
 static void instruction_posthook(struct MC6809 *cpu);
 
@@ -189,7 +187,7 @@ static struct part *hd6309_allocate(void);
 static void hd6309_initialise(struct part *p, void *options);
 static void hd6309_free(struct part *p);
 
-static _Bool hd6309_is_a(struct part *p, const char *name);
+static bool hd6309_is_a(struct part *p, const char *name);
 
 static const struct partdb_entry_funcs hd6309_funcs = {
         .allocate = hd6309_allocate,
@@ -203,15 +201,30 @@ static const struct partdb_entry_funcs hd6309_funcs = {
 
 const struct partdb_entry hd6309_part = { .name = "HD6309", .description = "Hitachi | HD6309E CPU", .funcs = &hd6309_funcs };
 
+static const struct debug_feature h6309_core_feature;
+static const struct debug_feature *features[] = { &m6809_core_feature, &h6309_core_feature };
+static uint32_t hd6309_get_register(void *sptr, int r);
+static void hd6309_set_register(void *sptr, int r, uint32_t v);
+
 static struct part *hd6309_allocate(void) {
 	struct HD6309 *hcpu = part_new(sizeof(*hcpu));
 	struct MC6809 *cpu = &hcpu->mc6809;
-	struct part *p = &cpu->debug_cpu.part;
+	struct part *p = &cpu->part;
 
 	*hcpu = (struct HD6309){0};
 
-	cpu->debug_cpu.get_pc = DELEGATE_AS0(unsigned, mc6809_get_pc, cpu);
-	cpu->debug_cpu.set_pc = DELEGATE_AS1(void, unsigned, hd6309_set_pc, cpu);
+	cpu->debug.cpu.architecture = "h6309";
+	cpu->debug.cpu.endian = debug_endian_big;
+	cpu->debug.cpu.register_ps = 0;  // CC
+	cpu->debug.cpu.register_sp = 7;  // S
+	cpu->debug.cpu.register_pc = 8;  // PC
+	cpu->debug.cpu.get_flag = DELEGATE_AS1(bool, int, mc6809_get_flag, cpu);
+	cpu->debug.cpu.set_flag = DELEGATE_AS2(void, int, bool, mc6809_set_flag, cpu);
+
+	cpu->debug.part.nfeatures = ARRAY_N_ELEMENTS(features);
+	cpu->debug.part.feature = features;
+	cpu->debug.part.get_register = DELEGATE_AS1(uint32, int, hd6309_get_register, cpu);
+	cpu->debug.part.set_register = DELEGATE_AS2(void, int, uint32, hd6309_set_register, cpu);
 
 	cpu->reset = hd6309_reset;
 	cpu->run = hd6309_run;
@@ -260,7 +273,7 @@ static void hd6309_free(struct part *p) {
 #endif
 }
 
-static _Bool hd6309_read_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool hd6309_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	struct HD6309 *hcpu = sptr;
 	switch (tag) {
 	case HD6309_SER_TFM_SRC:
@@ -275,7 +288,7 @@ static _Bool hd6309_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	return 1;
 }
 
-static _Bool hd6309_write_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool hd6309_write_elem(void *sptr, struct ser_handle *sh, int tag) {
         struct HD6309 *hcpu = sptr;
 	switch (tag) {
 	case HD6309_SER_TFM_SRC:
@@ -290,7 +303,7 @@ static _Bool hd6309_write_elem(void *sptr, struct ser_handle *sh, int tag) {
         return 1;
 }
 
-static _Bool hd6309_is_a(struct part *p, const char *name) {
+static bool hd6309_is_a(struct part *p, const char *name) {
 	return strcmp(name, "MC6809") == 0 || mc6809_is_a(p, name);
 }
 
@@ -365,7 +378,7 @@ static void hd6309_run(struct MC6809 *cpu) {
 				cpu->page = 0;
 				// Instruction fetch hook called here so that machine
 				// can be stopped beforehand.
-				DELEGATE_SAFE_CALL(cpu->debug_cpu.instruction_hook);
+				DELEGATE_SAFE_CALL(cpu->instruction_hook, REG_PC);
 #ifdef TRACE
 				cpu->trace_pc = cpu->trace_next_pc = REG_PC;
 				cpu->trace_nbytes = 0;
@@ -509,7 +522,7 @@ static void hd6309_run(struct MC6809 *cpu) {
 				case 0x4: tmp1 = op_lsr(cpu, tmp1); break; // LSR, LSRA, LSRB
 				case 0x6: tmp1 = op_ror(cpu, tmp1); break; // ROR, RORA, RORB
 				case 0x7: tmp1 = op_asr(cpu, tmp1); break; // ASR, ASRA, ASRB
-				case 0x8: tmp1 = op_asl(cpu, tmp1); break; // ASL, ASLA, ASLB
+				case 0x8: tmp1 = op_lsl(cpu, tmp1); break; // LSL, LSLA, LSLB
 				case 0x9: tmp1 = op_rol(cpu, tmp1); break; // ROL, ROLA, ROLB
 				case 0xa: tmp1 = op_dec(cpu, tmp1); break; // DEC, DECA, DECB
 				case 0xc: tmp1 = op_inc(cpu, tmp1); break; // INC, INCA, INCB
@@ -1432,7 +1445,7 @@ static void hd6309_run(struct MC6809 *cpu) {
 				take_interrupt(cpu, 0, MC6809_INT_VEC_SWI2);
 				continue;
 
-			// XXX to test: is there really no NEGW, ASRW or ASLW?
+			// XXX to test: is there really no NEGW, ASRW or LSLW?
 
 			// 0x1040 - 0x104f D register inherent ops
 			// 0x1050 - 0x105f W register inherent ops
@@ -1452,7 +1465,7 @@ static void hd6309_run(struct MC6809 *cpu) {
 				case 0x4: tmp1 = op_lsr16(cpu, tmp1); break; // LSRD, LSRW
 				case 0x6: tmp1 = op_ror16(cpu, tmp1); break; // RORD, RORW
 				case 0x7: tmp1 = op_asr16(cpu, tmp1); break; // ASRD
-				case 0x8: tmp1 = op_asl16(cpu, tmp1); break; // ASLD
+				case 0x8: tmp1 = op_lsl16(cpu, tmp1); break; // LSLD
 				case 0x9: tmp1 = op_rol16(cpu, tmp1); break; // ROLD, ROLW
 				case 0xa: tmp1 = op_dec16(cpu, tmp1); break; // DECD, DECW
 				case 0xc: tmp1 = op_inc16(cpu, tmp1); break; // INCD, INCW
@@ -1801,8 +1814,8 @@ static void hd6309_run(struct MC6809 *cpu) {
 					take_interrupt(cpu, CC_F|CC_I, HD6309_INT_VEC_ILLEGAL);
 					continue;
 				}
-				_Bool nsign = 0;  // dividend sign
-				_Bool vsign = 0;  // divisor sign
+				bool nsign = 0;  // dividend sign
+				bool vsign = 0;  // divisor sign
 				if ((tmp1 >> 15) & 1) {
 					tmp1 = ~tmp1 + 1;
 					// Even if calculation is aborted, this
@@ -1889,8 +1902,8 @@ static void hd6309_run(struct MC6809 *cpu) {
 					take_interrupt(cpu, CC_F|CC_I, HD6309_INT_VEC_ILLEGAL);
 					continue;
 				}
-				_Bool nsign = 0;  // dividend sign
-				_Bool vsign = 0;  // divisor sign
+				bool nsign = 0;  // dividend sign
+				bool vsign = 0;  // divisor sign
 				if ((tmp1 >> 31) & 1) {
 					tmp1 = ~tmp1 + 1;
 					// Even if calculation is aborted, this
@@ -2011,17 +2024,6 @@ static void hd6309_run(struct MC6809 *cpu) {
 
 	} while (cpu->running);
 
-}
-
-static void hd6309_set_pc(void *sptr, unsigned pc) {
-	struct HD6309 *hcpu = sptr;
-	struct MC6809 *cpu = &hcpu->mc6809;
-	REG_PC = pc;
-#ifdef TRACE
-	cpu->trace_pc = cpu->trace_next_pc = pc;
-	cpu->trace_nbytes = 0;
-#endif
-	hcpu->state = hd6309_state_next_instruction;
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -2147,7 +2149,7 @@ static void push_firq_registers(struct MC6809 *cpu) {
 	push_s_byte(cpu, REG_CC);
 }
 
-static void stack_irq_registers(struct MC6809 *cpu, _Bool entire) {
+static void stack_irq_registers(struct MC6809 *cpu, bool entire) {
 	if (entire) {
 		REG_CC |= CC_E;
 		push_irq_registers(cpu);
@@ -2181,7 +2183,91 @@ static void instruction_posthook(struct MC6809 *cpu) {
 	struct HD6309 *hcpu = (struct HD6309 *)cpu;
 	if (UNLIKELY(logging.trace_cpu)) {
 		hd6309_trace_instruction(hcpu->tracer, cpu->trace_pc, cpu->trace_nbytes, cpu->trace_bytes);
+		if (logging.trace_cpu_counter) {
+			if (--logging.trace_cpu_counter == 0) {
+				logging.trace_cpu = 0;
+			}
+		}
 	}
 #endif
-	DELEGATE_SAFE_CALL(cpu->debug_cpu.instruction_posthook);
+	DELEGATE_SAFE_CALL(cpu->instruction_posthook);
+}
+
+// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+static struct debug_feature_field feature_type_md_flags_fields[] = {
+	{ .name = "NM", .start = 0, .end = 0, .type = &debug_feature_type_uint8 },
+	{ .name = "FM", .start = 1, .end = 1, .type = &debug_feature_type_uint8 },
+	{ .name = "IL", .start = 6, .end = 6, .type = &debug_feature_type_uint8 },
+	{ .name = "D0", .start = 7, .end = 7, .type = &debug_feature_type_uint8 },
+};
+
+static const struct debug_feature_type feature_type_md_flags = {
+	.type = debug_feature_base_type_struct,
+	.id = "md_flags",
+	.size = 1,
+	.as_struct = {
+		.nfields = ARRAY_N_ELEMENTS(feature_type_md_flags_fields),
+		feature_type_md_flags_fields
+	}
+};
+
+static const struct debug_feature_type *feature_types[] = {
+        &feature_type_md_flags,
+};
+
+static const struct debug_feature_reg feature_regs[] = {
+	{ .name = "md", .bitsize = 8, .type = &feature_type_md_flags },
+	{ .name = "e", .bitsize = 8, .type = &debug_feature_type_uint8 },
+	{ .name = "f", .bitsize = 8, .type = &debug_feature_type_uint8 },
+	{ .name = "v", .bitsize = 16, .type = &debug_feature_type_uint16 },
+};
+
+static const struct debug_feature h6309_core_feature = {
+	"org.gnu.gdb.h6309.core",
+	ARRAY_N_ELEMENTS(feature_types), feature_types,
+	ARRAY_N_ELEMENTS(feature_regs), feature_regs
+};
+
+static uint32_t hd6309_get_register(void *sptr, int n) {
+	struct HD6309 *hcpu = sptr;
+	struct MC6809 *cpu = &hcpu->mc6809;
+	switch (n) {
+	case 0: return REG_CC;
+	case 1: return REG_A;
+	case 2: return REG_B;
+	case 3: return REG_DP;
+	case 4: return REG_X;
+	case 5: return REG_Y;
+	case 6: return REG_U;
+	case 7: return REG_S;
+	case 8: return REG_PC;
+	case 9: return REG_MD;
+	case 10: return REG_E;
+	case 11: return REG_F;
+	case 12: return REG_V;
+	default: break;
+	}
+	return (uint32_t)-1;
+}
+
+static void hd6309_set_register(void *sptr, int n, uint32_t v) {
+	struct HD6309 *hcpu = sptr;
+	struct MC6809 *cpu = &hcpu->mc6809;
+	switch (n) {
+	case 0: REG_CC = v; break;
+	case 1: REG_A = v; break;
+	case 2: REG_B = v; break;
+	case 3: REG_DP = v; break;
+	case 4: REG_X = v; break;
+	case 5: REG_Y = v; break;
+	case 6: REG_U = v; break;
+	case 7: REG_S = v; break;
+	case 8: REG_PC = v; break;
+	case 9: REG_MD = v; break;
+	case 10: REG_E = v; break;
+	case 11: REG_F = v; break;
+	case 12: REG_V = v; break;
+	default: break;
+	}
 }

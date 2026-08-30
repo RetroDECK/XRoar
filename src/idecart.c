@@ -4,7 +4,7 @@
  *
  *  \copyright Copyright 2015-2019 Alan Cox
  *
- *  \copyright Copyright 2015-2024 Ciaran Anscomb
+ *  \copyright Copyright 2015-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -57,8 +57,8 @@ static const struct ser_struct ser_struct_idecart[] = {
 
 #define IDECART_SER_CONTROLLER (2)
 
-static _Bool idecart_read_elem(void *sptr, struct ser_handle *sh, int tag);
-static _Bool idecart_write_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool idecart_read_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool idecart_write_elem(void *sptr, struct ser_handle *sh, int tag);
 
 static const struct ser_struct_data idecart_ser_struct_data = {
 	.elems = ser_struct_idecart,
@@ -69,7 +69,11 @@ static const struct ser_struct_data idecart_ser_struct_data = {
 
 static struct xconfig_option const idecart_options[] = {
 	{ XCO_SET_UINT16("ide-addr", struct idecart, io_region) },
-	{ XC_OPT_END() }
+};
+
+static const struct xconfig_set idecart_option_set = {
+	ARRAY_N_ELEMENTS(idecart_options),
+	idecart_options
 };
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -77,9 +81,9 @@ static struct xconfig_option const idecart_options[] = {
 static void idecart_config_complete(struct cart_config *);
 static void idecart_ui_set_hd_filename(void *, int tag, void *smsg);
 
-static uint8_t idecart_read(struct cart *c, uint16_t A, _Bool P2, _Bool R2, uint8_t D);
-static uint8_t idecart_write(struct cart *c, uint16_t A, _Bool P2, _Bool R2, uint8_t D);
-static void idecart_reset(struct cart *c, _Bool hard);
+static uint8_t idecart_read(struct cart *c, uint16_t A, bool P2, bool R2, uint8_t D);
+static uint8_t idecart_write(struct cart *c, uint16_t A, bool P2, bool R2, uint8_t D);
+static void idecart_reset(struct cart *c, bool hard);
 static void idecart_detach(struct cart *c);
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -88,7 +92,7 @@ static void idecart_detach(struct cart *c);
 
 static struct part *idecart_allocate(void);
 static void idecart_initialise(struct part *p, void *options);
-static _Bool idecart_finish(struct part *p);
+static bool idecart_finish(struct part *p);
 static void idecart_free(struct part *p);
 
 static const struct partdb_entry_funcs idecart_funcs = {
@@ -139,11 +143,11 @@ static void idecart_initialise(struct part *p, void *options) {
 
 	cart_rom_initialise(p, options);
 
-	xconfig_parse_list_struct(idecart_options, cc->opts, ide);
+	xconfig_parse_list_struct(&idecart_option_set, cc->opts, ide);
 	ide->io_region &= 0xfff0;
 }
 
-static _Bool idecart_finish(struct part *p) {
+static bool idecart_finish(struct part *p) {
 	struct idecart *ide = (struct idecart *)p;
 	struct cart *c = &ide->cart;
 
@@ -172,7 +176,7 @@ static void idecart_free(struct part *p) {
 	ide_free(ide->controller);
 }
 
-static _Bool idecart_read_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool idecart_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	struct idecart *ide = sptr;
 	switch (tag) {
 	case IDECART_SER_CONTROLLER:
@@ -184,7 +188,7 @@ static _Bool idecart_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	return 1;
 }
 
-static _Bool idecart_write_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool idecart_write_elem(void *sptr, struct ser_handle *sh, int tag) {
 	struct idecart *ide = sptr;
 	switch (tag) {
 	case IDECART_SER_CONTROLLER:
@@ -229,7 +233,7 @@ static void idecart_ui_set_hd_filename(void *sptr, int tag, void *smsg) {
 	ide_reset_drive(&ide->controller->drive[drive]);
 }
 
-static uint8_t idecart_read(struct cart *c, uint16_t A, _Bool P2, _Bool R2, uint8_t D) {
+static uint8_t idecart_read(struct cart *c, uint16_t A, bool P2, bool R2, uint8_t D) {
 	struct idecart *ide = (struct idecart *)c;
 
 	if (R2) {
@@ -265,7 +269,7 @@ static uint8_t idecart_read(struct cart *c, uint16_t A, _Bool P2, _Bool R2, uint
 	return D;
 }
 
-static uint8_t idecart_write(struct cart *c, uint16_t A, _Bool P2, _Bool R2, uint8_t D) {
+static uint8_t idecart_write(struct cart *c, uint16_t A, bool P2, bool R2, uint8_t D) {
 	struct idecart *ide = (struct idecart *)c;
 
 	if (R2) {
@@ -299,7 +303,7 @@ static uint8_t idecart_write(struct cart *c, uint16_t A, _Bool P2, _Bool R2, uin
 	return D;
 }
 
-static void idecart_reset(struct cart *c, _Bool hard) {
+static void idecart_reset(struct cart *c, bool hard) {
 	struct idecart *ide = (struct idecart *)c;
 	cart_rom_reset(c, hard);
 	if (ide->becker)

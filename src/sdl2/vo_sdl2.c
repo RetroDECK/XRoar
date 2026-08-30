@@ -2,7 +2,7 @@
  *
  *  \brief SDL2 video output module.
  *
- *  \copyright Copyright 2015-2024 Ciaran Anscomb
+ *  \copyright Copyright 2015-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -68,7 +68,7 @@ struct vo_sdl_interface {
 	SDL_Renderer *sdl_renderer;
 
 	struct vo_window_area window_area;
-	_Bool scale_60hz;
+	bool scale_60hz;
 };
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -88,17 +88,17 @@ static void set_viewport(void *, int vp_w, int vp_h);
 static void draw(void *);
 static void resize(void *, unsigned int w, unsigned int h);
 static void vosdl_ui_set_gl_filter(void *, int tag, void *smsg);
-static void vosdl_ui_set_vsync(void *, int tag, void *smsg);
 #ifndef HAVE_WASM
+static void vosdl_ui_set_vsync(void *, int tag, void *smsg);
 static void vosdl_ui_set_fullscreen(void *, int tag, void *smsg);
 #endif
 static void vosdl_ui_set_menubar(void *, int tag, void *smsg);
 
-static void notify_frame_rate(void *, _Bool is_60hz);
+static void notify_frame_rate(void *, bool is_60hz);
 
 static void recreate_renderer(struct ui_sdl2_interface *);
 
-_Bool sdl_vo_init(struct ui_sdl2_interface *uisdl2) {
+bool sdl_vo_init(struct ui_sdl2_interface *uisdl2) {
 	struct vo_cfg *vo_cfg = &uisdl2->cfg->vo_cfg;
 
 	struct vo_sdl_interface *vosdl = vo_interface_new(sizeof(*vosdl));
@@ -159,8 +159,8 @@ _Bool sdl_vo_init(struct ui_sdl2_interface *uisdl2) {
 	// Used by UI to adjust viewing parameters
 	vo->set_viewport = DELEGATE_AS2(void, int, int, set_viewport, uisdl2);
 	ui_messenger_join_group(vosdl->msgr_client_id, ui_tag_gl_filter, MESSENGER_NOTIFY_DELEGATE(vosdl_ui_set_gl_filter, uisdl2));
-	ui_messenger_join_group(vosdl->msgr_client_id, ui_tag_vsync, MESSENGER_NOTIFY_DELEGATE(vosdl_ui_set_vsync, uisdl2));
 #ifndef HAVE_WASM
+	ui_messenger_join_group(vosdl->msgr_client_id, ui_tag_vsync, MESSENGER_NOTIFY_DELEGATE(vosdl_ui_set_vsync, uisdl2));
 	ui_messenger_join_group(vosdl->msgr_client_id, ui_tag_fullscreen, MESSENGER_NOTIFY_DELEGATE(vosdl_ui_set_fullscreen, uisdl2));
 #endif
 	ui_messenger_join_group(vosdl->msgr_client_id, ui_tag_menubar, MESSENGER_NOTIFY_DELEGATE(vosdl_ui_set_menubar, uisdl2));
@@ -203,12 +203,6 @@ _Bool sdl_vo_init(struct ui_sdl2_interface *uisdl2) {
 		SDL_EnableScreenSaver();
 	}
 	vo->show_menubar = !vo->is_fullscreen;
-#ifdef WINDOWS32
-	if (vo->show_menubar) {
-		sdl_windows32_set_menu_visible(uisdl2, 1);
-		SDL_SetWindowSize(uisdl2->vo_window, vosdl->window_area.w, vosdl->window_area.h);
-	}
-#endif
 	{
 		int w, h;
 		SDL_GetWindowSize(uisdl2->vo_window, &w, &h);
@@ -246,12 +240,6 @@ _Bool sdl_vo_init(struct ui_sdl2_interface *uisdl2) {
 		}
 	}
 
-#ifdef WINDOWS32
-	// Need an event handler to prevent events backing up while menus are
-	// being used.
-	sdl_windows32_set_events_window(uisdl2->vo_window);
-#endif
-
 	// Per-OS keyboard initialisation
 #if defined(HAVE_X11) && defined(SDL_VIDEO_DRIVER_X11)
 	{
@@ -284,7 +272,7 @@ static void recreate_renderer(struct ui_sdl2_interface *uisdl2) {
 
 	if (vo->vsync) {
 		for (unsigned i = 0; i < ARRAY_N_ELEMENTS(renderer_flags_vsync); ++i) {
-			vosdl->sdl_renderer = SDL_CreateRenderer(uisdl2->vo_window, -1, renderer_flags[i]);
+			vosdl->sdl_renderer = SDL_CreateRenderer(uisdl2->vo_window, -1, renderer_flags_vsync[i]);
 			if (vosdl->sdl_renderer)
 				break;
 		}
@@ -362,7 +350,7 @@ static void set_viewport(void *sptr, int vp_w, int vp_h) {
 	struct vo_interface *vo = uisdl2->ui_interface.vo_interface;
 	struct vo_sdl_interface *vosdl = (struct vo_sdl_interface *)vo;
 
-	_Bool is_exact_multiple = 0;
+	bool is_exact_multiple = 0;
 	int multiple = 1;
 	int mw = uisdl2->viewport.w;
 	int mh = uisdl2->viewport.h * 2;
@@ -399,7 +387,7 @@ static void set_viewport(void *sptr, int vp_w, int vp_h) {
 	update_viewport(uisdl2);
 }
 
-static void notify_frame_rate(void *sptr, _Bool is_60hz) {
+static void notify_frame_rate(void *sptr, bool is_60hz) {
 	struct ui_sdl2_interface *uisdl2 = sptr;
 
 	struct vo_interface *vo = uisdl2->ui_interface.vo_interface;
@@ -440,6 +428,7 @@ static void vosdl_ui_set_gl_filter(void *sptr, int tag, void *smsg) {
 	update_viewport(uisdl2);
 }
 
+#ifndef HAVE_WASM
 static void vosdl_ui_set_vsync(void *sptr, int tag, void *smsg) {
 	(void)tag;
 	(void)smsg;
@@ -448,29 +437,22 @@ static void vosdl_ui_set_vsync(void *sptr, int tag, void *smsg) {
 	sdl_vo_notify_render_device_reset(uisdl2);
 }
 
-#ifndef HAVE_WASM
 static void vosdl_ui_set_fullscreen(void *sptr, int tag, void *smsg) {
 	(void)tag;
 	struct ui_sdl2_interface *uisdl2 = sptr;
 	struct ui_state_message *uimsg = smsg;
 	struct vo_interface *vo = uisdl2->ui_interface.vo_interface;
 
-	_Bool want_fullscreen = uimsg->value;
-	_Bool is_fullscreen = SDL_GetWindowFlags(uisdl2->vo_window) & (SDL_WINDOW_FULLSCREEN|SDL_WINDOW_FULLSCREEN_DESKTOP);
+	bool want_fullscreen = uimsg->value;
+	bool is_fullscreen = SDL_GetWindowFlags(uisdl2->vo_window) & (SDL_WINDOW_FULLSCREEN|SDL_WINDOW_FULLSCREEN_DESKTOP);
 
 	if (is_fullscreen == want_fullscreen) {
 		return;
 	}
 
 	if (want_fullscreen && vo->show_menubar) {
-#ifdef WINDOWS32
-		sdl_windows32_set_menu_visible(uisdl2, 0);
-#endif
 		vo->show_menubar = 0;
 	} else if (!want_fullscreen && !vo->show_menubar) {
-#ifdef WINDOWS32
-		sdl_windows32_set_menu_visible(uisdl2, 1);
-#endif
 		vo->show_menubar = 1;
 	}
 
@@ -492,22 +474,8 @@ static void vosdl_ui_set_menubar(void *sptr, int tag, void *smsg) {
 	struct vo_sdl_interface *vosdl = (struct vo_sdl_interface *)vo;
 	(void)vosdl;
 
-	_Bool want_menubar = uimsg->value;
+	bool want_menubar = uimsg->value;
 
-#ifdef WINDOWS32
-	if (want_menubar && !vo->show_menubar) {
-		sdl_windows32_set_menu_visible(uisdl2, 1);
-	} else if (!want_menubar && vo->show_menubar) {
-		sdl_windows32_set_menu_visible(uisdl2, 0);
-	}
-	if (!vo->is_fullscreen) {
-		SDL_SetWindowSize(uisdl2->vo_window, vosdl->window_area.w, vosdl->window_area.h);
-	} else {
-		int w, h;
-		SDL_GetWindowSize(uisdl2->vo_window, &w, &h);
-		sdl_vo_notify_size_changed(uisdl2, w, h);
-	}
-#endif
 	vo->show_menubar = want_menubar;
 }
 

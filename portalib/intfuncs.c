@@ -2,7 +2,7 @@
  *
  *  \brief Integer manipulations.
  *
- *  \copyright Copyright 2021-2024 Ciaran Anscomb
+ *  \copyright Copyright 2021-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of Portalib.
  *
@@ -18,6 +18,7 @@
 
 #include "top-config.h"
 
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,7 +27,7 @@
 #include "xalloc.h"
 
 extern inline int int_clamp_u8(int v);
-extern inline _Bool u32_parity(uint32_t val);
+extern inline bool u32_parity(uint32_t val);
 
 // Integer compare suitable for passing to qsort()
 
@@ -82,4 +83,37 @@ void int_split(const int *buffer, int nelems, int *lowmean, int *highmean) {
 	memcpy(bufcopy, buffer, nelems * sizeof(int));
 	int_split_inplace(bufcopy, nelems, lowmean, highmean);
 	free(bufcopy);
+}
+
+// Next power-of-two
+
+uint32_t u32_nextpow2(uint32_t v) {
+	v--;
+	v |= v >> 1;
+	v |= v >> 2;
+	v |= v >> 4;
+	v |= v >> 8;
+	v |= v >> 16;
+	v++;
+	return v;
+}
+
+// Quantise positive integer against sorted list of options.
+// Terminate list with a negative number.
+// dfl is default if v not greater than any option.
+
+int int_floor_list(int v, int dfl, ...) {
+	va_list ap;
+	int r = dfl;
+	int val;
+	va_start(ap, dfl);
+	for (;;) {
+		val = va_arg(ap, int);
+		if (val < 0)
+			break;
+		if (v >= val)
+			r = val;
+	}
+	va_end(ap);
+	return r;
 }

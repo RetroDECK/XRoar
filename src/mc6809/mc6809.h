@@ -2,7 +2,7 @@
  *
  *  \brief Motorola MC6809 CPU.
  *
- *  \copyright Copyright 2003-2025 Ciaran Anscomb
+ *  \copyright Copyright 2003-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -24,7 +24,7 @@
 #include "delegate.h"
 #include "pl-endian.h"
 
-#include "debug_cpu.h"
+#include "debug.h"
 #include "part.h"
 
 struct ser_struct_data;
@@ -69,11 +69,11 @@ enum mc6809_state {
 
 /* Interface shared with all 6809-compatible CPUs */
 struct MC6809 {
-	// Is a debuggable CPU, which is a part
-	struct debug_cpu debug_cpu;
+	// Is a part
+	struct part part;
 
 	/* Interrupt lines */
-	_Bool halt, nmi, firq, irq;
+	bool halt, nmi, firq, irq;
 	uint8_t D;
 
 	/* Methods */
@@ -89,7 +89,7 @@ struct MC6809 {
 	/* Internal state */
 
 	unsigned state;
-	_Bool running;
+	bool running;
 	uint16_t page;  // 0, 0x200, or 0x300
 #ifdef TRACE
 	struct mc6809_trace *tracer;
@@ -99,14 +99,24 @@ struct MC6809 {
 	uint8_t trace_bytes[MC6809_MAX_TRACE_BYTES];
 #endif
 
+	// Called before instruction is fetched
+	DELEGATE_T1(void, uint32) instruction_hook;
+	// Called after instruction is executed
+	DELEGATE_T0(void) instruction_posthook;
+
 	/* Registers */
 	uint8_t reg_cc, reg_dp;
 	uint16_t reg_d;
 	uint16_t reg_x, reg_y, reg_u, reg_s, reg_pc;
 	/* Interrupts */
-	_Bool nmi_armed;
-	_Bool nmi_latch, firq_latch, irq_latch;
-	_Bool nmi_active, firq_active, irq_active;
+	bool nmi_armed;
+	bool nmi_latch, firq_latch, irq_latch;
+	bool nmi_active, firq_active, irq_active;
+
+	struct {
+		struct debug_cpu cpu;
+		struct debug_part part;
+	} debug;
 };
 
 #if __BYTE_ORDER == __BIG_ENDIAN
@@ -122,24 +132,27 @@ struct MC6809 {
 
 extern const struct ser_struct_data mc6809_ser_struct_data;
 
-inline void MC6809_HALT_SET(struct MC6809 *cpu, _Bool val) {
+inline void MC6809_HALT_SET(struct MC6809 *cpu, bool val) {
 	cpu->halt = val;
 }
 
-inline void MC6809_NMI_SET(struct MC6809 *cpu, _Bool val) {
+inline void MC6809_NMI_SET(struct MC6809 *cpu, bool val) {
 	cpu->nmi = val;
 }
 
-inline void MC6809_FIRQ_SET(struct MC6809 *cpu, _Bool val) {
+inline void MC6809_FIRQ_SET(struct MC6809 *cpu, bool val) {
 	cpu->firq = val;
 }
 
-inline void MC6809_IRQ_SET(struct MC6809 *cpu, _Bool val) {
+inline void MC6809_IRQ_SET(struct MC6809 *cpu, bool val) {
 	cpu->irq = val;
 }
 
 // Used by MC6809-compatibles:
-_Bool mc6809_is_a(struct part *p, const char *name);
-unsigned mc6809_get_pc(void *sptr);
+bool mc6809_is_a(struct part *p, const char *name);
+void mc6809_init_debug_info(struct MC6809 *cpu);
+extern const struct debug_feature m6809_core_feature;
+bool mc6809_get_flag(void *sptr, int n);
+void mc6809_set_flag(void *sptr, int n, bool v);
 
 #endif

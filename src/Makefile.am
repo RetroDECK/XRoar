@@ -29,7 +29,7 @@ xroar_SOURCES = \
 	crc16.c crc16.h \
 	crc32.c crc32.h \
 	crclist.c crclist.h \
-	debug_cpu.h \
+	debug.c debug.h \
 	dkbd.c dkbd.h \
 	events.c events.h \
 	filter.c filter.h \
@@ -51,6 +51,7 @@ xroar_SOURCES = \
 	path.c path.h \
 	printer.c printer.h \
 	ram.c ram.h \
+	rom.c rom.h \
 	rombank.c rombank.h \
 	romlist.c romlist.h \
 	screenshot.c screenshot.h \
@@ -58,10 +59,12 @@ xroar_SOURCES = \
 	snapshot.c snapshot.h \
 	sndfile_compat.c sndfile_compat.h \
 	sound.c sound.h \
+	symtab.c symtab.h \
 	tape.c tape.h \
 	tape_cas.c \
 	tape_sndfile.c \
 	ui.c ui.h \
+	vdg_pal.c vdg_pal.h \
 	vdg_palette.c vdg_palette.h \
 	vdisk.c vdisk.h \
 	vdrive.c vdrive.h \
@@ -72,7 +75,13 @@ xroar_SOURCES = \
 
 if MACHINE_ARCH_DRAGON
 xroar_SOURCES += \
-	dragon.c
+	dragon/coco.c dragon/coco.h \
+	dragon/immunity.c dragon/immunity.h \
+	dragon/deluxecoco.c \
+	dragon/dragon.c dragon/dragon.h \
+	dragon/dragon32.c \
+	dragon/dragon64.c \
+	dragon/dragonpro.c
 endif
 
 if MACHINE_ARCH_COCO3
@@ -127,7 +136,6 @@ xroar_SOURCES += \
 	gmc.c \
 	ide.c ide.h \
 	idecart.c idecart.h \
-	ikon.c \
 	mooh.c \
 	mpi.c \
 	nx32.c \
@@ -137,6 +145,11 @@ xroar_SOURCES += \
 	spi65.c spi65.h \
 	spi_sdcard.c \
 	wd279x.c wd279x.h
+
+if EXPERIMENTAL
+xroar_SOURCES += \
+	ikon.c
+endif
 endif
 
 if CART_ARCH_MC10
@@ -153,9 +166,6 @@ xroar_SOURCES += \
 	main_unix.c
 
 EXTRA_DIST += \
-	deluxecoco.c \
-	dragon64.c \
-	dragonpro.c \
 	hkbd_lang_tables.c \
 	mc6847/font-6847.c mc6847/font-6847.h \
 	mc6847/font-6847t1.c mc6847/font-6847t1.h \
@@ -366,6 +376,27 @@ gtk2/gtk2.gresource.tmp: gtk2/gtk2.gresource.xml
 gtk2/gtk2.gresource.c: gtk2/gtk2.gresource.tmp
 	echo "#include \"top-config.h\"" > $@
 	cat $< >> $@
+endif
+
+# SDL3 user interface
+
+if UI_SDL3
+
+xroar_CFLAGS += $(SDL3_CFLAGS)
+xroar_LDADD += $(SDL3_LIBS)
+xroar_SOURCES += \
+	sdl3/ao_sdl3.c \
+	sdl3/common.c sdl3/common.h \
+	sdl3/joystick_sdl3.c \
+	sdl3/keyboard_sdl3.c \
+	sdl3/ui_sdl3.c \
+	sdl3/vo_sdl3.c
+
+if X11
+xroar_SOURCES += \
+	sdl3/sdl_x11.c
+endif
+
 endif
 
 # SDL2 user interface

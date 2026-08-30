@@ -2,7 +2,7 @@
  *
  *  \brief SAMx8 512K SRAM expansion.
  *
- *  \copyright Copyright 2025 Ciaran Anscomb
+ *  \copyright Copyright 2025-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -18,16 +18,18 @@
 
 #include "top-config.h"
 
+#include <assert.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include "array.h"
 #include "delegate.h"
 
 #include "events.h"
+#include "logging.h"
 #include "mc6883.h"
 #include "part.h"
+#include "ram.h"
 #include "serialise.h"
 
 // VDG X & Y divider configurations and HSync clear mode.
@@ -53,8 +55,8 @@ static const int vdg_hclrs[8] = {  CLR4, CLR3, CLR4, CLR3, CLR4, CLR3, CLR4, CLR
 
 struct vcounter {
 	uint16_t value;
-	_Bool input;
-	_Bool output;
+	bool input;
+	bool output;
 	uint16_t val_mod;
 	uint16_t out_mask;
 	int input_from;
@@ -112,20 +114,20 @@ struct SAMx8_private {
 	uint32_t F;
 
 	// TASK: Task selection.
-	_Bool TASK;
+	bool TASK;
 
         // R: MPU rate.
-        _Bool R;
+        bool R;
 
 	// TY: Map type.  0 selects 32K RAM, 32K ROM.  1 selects 64K RAM.
-	_Bool TY;
+	bool TY;
 
 	// -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 	// -- Timing
 
-	_Bool mpu_rate_fast;
-	_Bool running_fast;
-	_Bool extend_slow_cycle;
+	bool mpu_rate_fast;
+	bool running_fast;
+	bool extend_slow_cycle;
 
 	// -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 	// -- VDG
@@ -153,6 +155,8 @@ struct SAMx8_private {
 
 };
 
+#define SAMX8_SER_PAGE_MAP (39)
+
 static struct ser_struct ser_struct_samx8[] = {
 	SER_ID_STRUCT_ELEM(1, struct MC6883, S),
 	SER_ID_STRUCT_ELEM(32, struct MC6883, Zrow),
@@ -173,6 +177,7 @@ static struct ser_struct ser_struct_samx8[] = {
 	SER_ID_STRUCT_ELEM(6, struct SAMx8_private, TY),
 
 	SER_ID_STRUCT_ELEM(38, struct SAMx8_private, COMMON),
+	SER_ID_STRUCT_UNHANDLED(SAMX8_SER_PAGE_MAP),
 
 	SER_ID_STRUCT_ELEM(36, struct SAMx8_private, Vprev),
 
@@ -188,9 +193,14 @@ static struct ser_struct ser_struct_samx8[] = {
 	SER_ID_STRUCT_SUBSTRUCT(27, struct SAMx8_private, vcounter[VC_XDIV2], &vcounter_ser_struct_data),
 };
 
+static bool samx8_read_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool samx8_write_elem(void *sptr, struct ser_handle *sh, int tag);
+
 static const struct ser_struct_data samx8_ser_struct_data = {
 	.elems = ser_struct_samx8,
 	.num_elems = ARRAY_N_ELEMENTS(ser_struct_samx8),
+	.read_elem = samx8_read_elem,
+	.write_elem = samx8_write_elem,
 };
 
 static void update_vcounter_inputs(struct SAMx8_private *sam);
@@ -201,28 +211,36 @@ static void update_from_register(struct SAMx8_private *);
 // SAM part creation
 
 static struct part *samx8_allocate(void);
-static _Bool samx8_finish(struct part *p);
-static _Bool samx8_is_a(struct part *p, const char *name);
+static void samx8_initialise(struct part *p, void *options);
+static bool samx8_finish(struct part *p);
 
 static void samx8_reset(struct MC6883 *);
-static void samx8_mem_cycle(void *, _Bool RnW, uint16_t A);
-static unsigned samx8_decode(struct MC6883 *, _Bool RnW, uint16_t A);
-static void samx8_vdg_hsync(struct MC6883 *, _Bool level);
-static void samx8_vdg_fsync(struct MC6883 *, _Bool level);
+static int samx8_mem_cycle(void *, bool RnW, uint16_t A);
+static unsigned samx8_decode(struct MC6883 *, bool RnW, uint16_t A);
+static void samx8_vdg_hsync(struct MC6883 *, bool level);
+static void samx8_vdg_fsync(struct MC6883 *, bool level);
 static int samx8_vdg_bytes(struct MC6883 *, int nbytes);
-static void samx8_set_register(struct MC6883 *, unsigned value);
-static unsigned samx8_get_register(struct MC6883 *);
 
 static const struct partdb_entry_funcs samx8_funcs = {
 	.allocate = samx8_allocate,
+	.initialise = samx8_initialise,
 	.finish = samx8_finish,
 
 	.ser_struct_data = &samx8_ser_struct_data,
 
-	.is_a = samx8_is_a,
+	.is_a = mc6883_is_a,
 };
 
 const struct partdb_entry samx8_part = { .name = "SAMx8", .description = "Teipen Mwnci | SAMx8", .funcs = &samx8_funcs };
+
+// 0. SAM-equivalent register (16-bit)
+// 1. SAMx8 struct (16-bit)
+static const struct debug_feature samx8_feature;
+static const struct debug_feature *features[] = { &samx8_feature };
+static uint32_t samx8_get_register(void *sptr, int n);
+static void samx8_set_register(void *sptr, int n, uint32_t v);
+static int samx8_get_register_composite(void *sptr, int n, unsigned dsize, uint8_t *dest);
+static int samx8_set_register_composite(void *sptr, int n, unsigned ssize, const uint8_t *src);
 
 static struct part *samx8_allocate(void) {
 	struct SAMx8_private *sam = part_new(sizeof(*sam));
@@ -231,7 +249,7 @@ static struct part *samx8_allocate(void) {
 
 	*sam = (struct SAMx8_private){0};
 
-	sam->public.cpu_cycle = DELEGATE_DEFAULT3(void, int, bool, uint16);
+	//sam->public.cpu_cycle = DELEGATE_DEFAULT3(void, int, bool, uint16);
 	sam->public.vdg_update = DELEGATE_DEFAULT0(void);
 
 	samp->reset = samx8_reset;
@@ -240,8 +258,13 @@ static struct part *samx8_allocate(void) {
 	samp->vdg_hsync = samx8_vdg_hsync;
 	samp->vdg_fsync = samx8_vdg_fsync;
 	samp->vdg_bytes = samx8_vdg_bytes;
-	samp->set_register = samx8_set_register;
-	samp->get_register = samx8_get_register;
+
+	samp->debug.part.nfeatures = ARRAY_N_ELEMENTS(features);
+	samp->debug.part.feature = features;
+	samp->debug.part.get_register = DELEGATE_AS1(uint32, int, samx8_get_register, sam);
+	samp->debug.part.set_register = DELEGATE_AS2(void, int, uint32, samx8_set_register, sam);
+	samp->debug.part.get_register_composite = DELEGATE_AS3(int, int, unsigned, uint8p, samx8_get_register_composite, sam);
+	samp->debug.part.set_register_composite = DELEGATE_AS3(int, int, unsigned, cuint8p, samx8_set_register_composite, sam);
 
 	// Set up VDG address divider sources.  Set initial Vprev=7 so that first
 	// call to reset() changes them.
@@ -256,17 +279,69 @@ static struct part *samx8_allocate(void) {
 	return p;
 }
 
-static _Bool samx8_finish(struct part *p) {
+static void samx8_initialise(struct part *p, void *options) {
+	(void)options;
+
+	struct ram_config ram_config = {
+		.d_width = 8,
+		.organisation = RAM_ORG(19, 19, 0),
+	};
+	struct ram *ram = (struct ram *)part_create("ram", &ram_config);
+	ram_add_bank(ram, 0);
+	part_add_component(p, (struct part *)ram, "RAM");
+}
+
+static bool samx8_finish(struct part *p) {
 	struct SAMx8_private *sam = (struct SAMx8_private *)p;
+
+	// Find attached parts
+	sam->public.RAM = (struct ram *)part_component_by_id_is_a(p, "RAM", "ram");
+
+	if (sam->public.RAM == NULL) {
+		return 0;
+	}
+
+	// RAM
+	ram_report(sam->public.RAM, "samx8", "SRAM");
+
 	sam->Vprev = sam->V;
 	update_vcounter_inputs(sam);
 	update_from_register(sam);
 	return 1;
 }
 
-static _Bool samx8_is_a(struct part *p, const char *name) {
-	(void)p;
-	return strcmp(name, "SN74LS783") == 0;
+// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+static bool samx8_read_elem(void *sptr, struct ser_handle *sh, int tag) {
+	struct SAMx8_private *sam = sptr;
+	switch (tag) {
+	case SAMX8_SER_PAGE_MAP:
+		for (int i = 0; i < 8; ++i) {
+			sam->page_map[i] = ser_read_uint8(sh);
+		}
+		break;
+
+	default:
+		return 0;
+	}
+	return 1;
+}
+
+static bool samx8_write_elem(void *sptr, struct ser_handle *sh, int tag) {
+	struct SAMx8_private *sam = sptr;
+	switch (tag) {
+	case SAMX8_SER_PAGE_MAP:
+		ser_write_tag(sh, tag, 8);
+		for (int i = 0; i < 8; ++i) {
+			ser_write_uint8_untagged(sh, sam->page_map[i]);
+		}
+		ser_write_close_tag(sh);
+		break;
+
+	default:
+		return 0;
+	}
+	return 1;
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -300,33 +375,33 @@ void samx8_reset(struct MC6883 *samp) {
 static uint8_t const io_S[8] = { 4, 5, 6, 7, 7, 7, 7, 2 };
 static uint8_t const data_S[8] = { 7, 7, 7, 7, 1, 2, 3, 3 };
 
-void samx8_mem_cycle(void *sptr, _Bool RnW, uint16_t A) {
+static int samx8_mem_cycle(void *sptr, bool RnW, uint16_t A) {
 	struct MC6883 *samp = sptr;
 	struct SAMx8_private *sam = (struct SAMx8_private *)samp;
 	int ncycles;
-	_Bool fast_cycle;
-	_Bool want_register_update = 0;
+	bool fast_cycle;
+	bool want_register_update = 0;
 
-	_Bool is_FFxx    = ((A >> 8) & 0xff) == 0xff;
-	_Bool is_IO0     = is_FFxx && ((A >> 5) & 0x7) == 0x0;  // FF0x and FF1x
-	_Bool is_IO1     = is_FFxx && ((A >> 4) & 0xf) == 0x2;  // FF2x ONLY
-	_Bool is_FF3x    = is_FFxx && ((A >> 4) & 0xf) == 0x3;  // FF3x ONLY
-	_Bool is_IO2     = is_FFxx && ((A >> 5) & 0x7) == 0x2;  // FF4x and FF5x
-	_Bool is_SAM_REG = is_FFxx && ((A >> 5) & 0x7) == 0x6;  // FFCx and FFDx
-	_Bool is_IRQ_VEC = is_FFxx && ((A >> 5) & 0x7) == 0x7;  // FFEx and FFFx
+	bool is_FFxx    = ((A >> 8) & 0xff) == 0xff;
+	bool is_IO0     = is_FFxx && ((A >> 5) & 0x7) == 0x0;  // FF0x and FF1x
+	bool is_IO1     = is_FFxx && ((A >> 4) & 0xf) == 0x2;  // FF2x ONLY
+	bool is_FF3x    = is_FFxx && ((A >> 4) & 0xf) == 0x3;  // FF3x ONLY
+	bool is_IO2     = is_FFxx && ((A >> 5) & 0x7) == 0x2;  // FF4x and FF5x
+	bool is_SAM_REG = is_FFxx && ((A >> 5) & 0x7) == 0x6;  // FFCx and FFDx
+	bool is_IRQ_VEC = is_FFxx && ((A >> 5) & 0x7) == 0x7;  // FFEx and FFFx
 
-	_Bool is_COMMON0 = (sam->COMMON & 1) && ((A >> 12) & 0xf) == 0xf;
-	_Bool is_COMMON1 = (sam->COMMON & 2) && ((A >> 12) & 0xf) == 0xe;
-	_Bool is_COMMON = (is_COMMON0 || is_COMMON1) && (is_IRQ_VEC || !is_FFxx);
-	_Bool is_8xxx = ((A >> 13) & 0x7) == 0x4;
-	_Bool is_Axxx = ((A >> 13) & 0x7) == 0x5;
-	_Bool is_Cxxx = ((A >> 14) & 0x3) == 0x3 && !is_FFxx;
+	bool is_COMMON0 = (sam->COMMON & 1) && ((A >> 12) & 0xf) == 0xf;
+	bool is_COMMON1 = (sam->COMMON & 2) && ((A >> 12) & 0xf) == 0xe;
+	bool is_COMMON = (is_COMMON0 || is_COMMON1) && (is_IRQ_VEC || !is_FFxx);
+	bool is_8xxx = ((A >> 13) & 0x7) == 0x4;
+	bool is_Axxx = ((A >> 13) & 0x7) == 0x5;
+	bool is_Cxxx = ((A >> 14) & 0x3) == 0x3 && !is_FFxx;
 
-	_Bool is_ROM0 = !sam->TY && is_8xxx;
-	_Bool is_ROM1 = !sam->TY && is_Axxx;
-	_Bool is_ROM2 = !sam->TY && is_Cxxx;
+	bool is_ROM0 = !sam->TY && is_8xxx;
+	bool is_ROM1 = !sam->TY && is_Axxx;
+	bool is_ROM2 = !sam->TY && is_Cxxx;
 
-	_Bool is_RAM = !(A & 0x8000) || (sam->TY && !is_FFxx);
+	bool is_RAM = !(A & 0x8000) || (sam->TY && !is_FFxx);
 
 	// IO, SAM registers, IRQ vectors
 	if (is_IO0) samp->S = 0x4;
@@ -432,18 +507,17 @@ void samx8_mem_cycle(void *sptr, _Bool RnW, uint16_t A) {
 		}
 	}
 
-	DELEGATE_CALL(samp->cpu_cycle, ncycles, RnW, A);
-
 	if (want_register_update) {
 		update_from_register(sam);
 	}
 
+	return ncycles;
 }
 
 // Just the address decode from samx8_mem_cycle().  Used to verify that a
 // breakpoint refers to ROM.
 
-unsigned samx8_decode(struct MC6883 *samp, _Bool RnW, uint16_t A) {
+unsigned samx8_decode(struct MC6883 *samp, bool RnW, uint16_t A) {
 	const struct SAMx8_private *sam = (struct SAMx8_private *)samp;
 	if ((A >> 8) == 0xff) {
 		// I/O area
@@ -457,8 +531,8 @@ unsigned samx8_decode(struct MC6883 *samp, _Bool RnW, uint16_t A) {
 static void vcounter_set(struct SAMx8_private *sam, int i, int val);
 
 static void vcounter_update(struct SAMx8_private *sam, int i) {
-	_Bool old_input = sam->vcounter[i].input;
-	_Bool new_input = sam->vcounter[sam->vcounter[i].input_from].output;
+	bool old_input = sam->vcounter[i].input;
+	bool new_input = sam->vcounter[sam->vcounter[i].input_from].output;
 	if (new_input != old_input) {
 		sam->vcounter[i].input = new_input;
 		if (!new_input) {
@@ -476,7 +550,7 @@ static void vcounter_set(struct SAMx8_private *sam, int i, int val) {
 	}
 }
 
-void samx8_vdg_hsync(struct MC6883 *samp, _Bool level) {
+void samx8_vdg_hsync(struct MC6883 *samp, bool level) {
 	struct SAMx8_private *sam = (struct SAMx8_private *)samp;
 	if (level)
 		return;
@@ -519,7 +593,7 @@ static inline void vcounter_reset(struct SAMx8_private *sam, int i) {
 	sam->vcounter[i].output = 0;
 }
 
-void samx8_vdg_fsync(struct MC6883 *samp, _Bool level) {
+void samx8_vdg_fsync(struct MC6883 *samp, bool level) {
 	struct SAMx8_private *sam = (struct SAMx8_private *)samp;
 	if (!level) {
 		return;
@@ -573,16 +647,6 @@ int samx8_vdg_bytes(struct MC6883 *samp, int nbytes) {
 	vcounter_set(sam, VC_B3_0, 15);  // in case rising edge of b3 was skipped
 	vcounter_set(sam, VC_B3_0, 0);  // falling edge of b3
 	return nbytes;
-}
-
-static void samx8_set_register(struct MC6883 *samp, unsigned value) {
-	(void)samp;
-	(void)value;
-}
-
-static unsigned samx8_get_register(struct MC6883 *samp) {
-	(void)samp;
-	return 0;
 }
 
 static void update_vcounter_inputs(struct SAMx8_private *sam) {
@@ -662,4 +726,154 @@ static void update_from_register(struct SAMx8_private *sam) {
 	}
 
 	sam->mpu_rate_fast = sam->R;
+}
+
+// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+// Replicate the supported aspects of the original SAM register
+
+static const struct debug_feature_field feature_type_sam_fields[] = {
+	{ .name = "V", .start = 0, .end = 2, .type = &debug_feature_type_uint8 },
+	{ .name = "F", .start = 3, .end = 9, .type = &debug_feature_type_uint8 },
+	{ .name = "TASK", .start = 10, .end = 10, .type = &debug_feature_type_uint8 },
+	{ .name = "R", .start = 11, .end = 11, .type = &debug_feature_type_uint8 },
+	{ .name = "TY", .start = 15, .end = 15, .type = &debug_feature_type_uint8 },
+};
+
+static const struct debug_feature_type feature_type_sam = {
+        .type = debug_feature_base_type_struct,
+        .id = "sam",
+        .size = 2,
+        .as_struct = {
+                .nfields = ARRAY_N_ELEMENTS(feature_type_sam_fields),
+                .field = feature_type_sam_fields
+        }
+};
+
+static const struct debug_feature_type feature_type_page_bank = {
+	.type = debug_feature_base_type_vector,
+	.id = "page_bank",
+	.size = 4,
+	.as_vector = {
+		.nelems = 4,
+		.type = &debug_feature_type_uint8
+	}
+};
+
+static const struct debug_feature_type feature_type_page = {
+	.type = debug_feature_base_type_vector,
+	.id = "page",
+	.size = 8,
+	.as_vector = {
+		.nelems = 2,
+		.type = &feature_type_page_bank
+	}
+};
+
+static const struct debug_feature_type *samx8_feature_types[] = {
+        &feature_type_sam,
+	&feature_type_page_bank,
+	&feature_type_page,
+};
+
+static const struct debug_feature_reg samx8_feature_regs[] = {
+        { .name = "sam", .bitsize = 16, .type = &feature_type_sam, .group = "sam" },
+        { .name = "page", .bitsize = 64, .type = &feature_type_page, .group = "sam" },
+        { .name = "f", .bitsize = 16, .type = &debug_feature_type_uint16, .group = "sam" },
+        { .name = "common", .bitsize = 8, .type = &debug_feature_type_uint8, .group = "sam" },
+};
+
+static const struct debug_feature samx8_feature = {
+        "uk.org.6809.gdb.samx8",
+        .ntypes = ARRAY_N_ELEMENTS(samx8_feature_types), .type = samx8_feature_types,
+        .nregs = ARRAY_N_ELEMENTS(samx8_feature_regs), .reg = samx8_feature_regs
+};
+
+static uint32_t samx8_get_register(void *sptr, int n) {
+	struct SAMx8_private *sam = sptr;
+
+	uint32_t v = (uint32_t)-1;
+	switch (n) {
+	default:
+		LOG_MOD_ERROR("samx8", "invalid simple register read: %d\n", n);
+		break;
+	case 0:
+		// SAM-equivalent register
+		v = sam->V & 7;
+		v |= (sam->F & 0xfe00) >> 6;
+		v |= (sam->TASK << 10);
+		v |= (sam->R << 12);
+		v |= (sam->TY << 15);
+		break;
+	case 2:
+		// F
+		v = (sam->F >> 5) & 0x3fff;
+		break;
+	case 3:
+		// COMMON
+		v = sam->COMMON & 3;
+		break;
+	}
+	return v;
+}
+
+static void samx8_set_register(void *sptr, int n, uint32_t v) {
+	struct SAMx8_private *sam = sptr;
+
+	switch (n) {
+	default:
+		LOG_MOD_ERROR("samx8", "invalid simple register write: %d\n", n);
+		exit(EXIT_FAILURE);
+	case 0:
+		// SAM-equivalent register
+		sam->V = v & 7;
+		sam->F = (sam->F & ~0xfe00) | (((v >> 3) & 0x7f) << 9);
+		sam->TASK = (v >> 10) & 1;
+		sam->R = (v >> 12) & 1;
+		sam->TY = (v >> 15) & 1;
+		update_from_register(sam);
+		break;
+	case 2:
+		// F
+		sam->F = (v & 0x3fff) << 5;
+		break;
+	case 3:
+		// COMMON
+		sam->COMMON = v & 3;
+		break;
+	}
+}
+
+static int samx8_get_register_composite(void *sptr, int n, unsigned dsize, uint8_t *dest) {
+	struct SAMx8_private *sam = sptr;
+	// error out for any register where get_register() should have been called
+	switch (n) {
+	default:
+		LOG_MOD_ERROR("samx8", "invalid composite register read: %d\n", n);
+		exit(EXIT_FAILURE);
+	case 1:
+		// PAGE
+		assert(dsize >= 8);
+		for (int i = 0; i < 8; ++i) {
+			dest[i] = sam->page_map[i] & 0x1f;
+		}
+		return 8;
+	}
+}
+
+static int samx8_set_register_composite(void *sptr, int n, unsigned ssize, const uint8_t *src) {
+	struct SAMx8_private *sam = sptr;
+	// error out for any register where set_register() should have been called
+	switch (n) {
+	default:
+		LOG_MOD_ERROR("samx8", "invalid composite register write: %d\n", n);
+		exit(EXIT_FAILURE);
+	case 1:
+		// PAGE
+		assert(ssize >= 8);
+		for (int i = 0; i < 8; ++i) {
+			sam->page_map[i] = src[i] & 0x1f;
+		}
+		return 8;
+	}
 }

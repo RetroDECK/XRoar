@@ -2,7 +2,7 @@
  *
  *  \brief XRoar initialisation and top-level emulator functions.
  *
- *  \copyright Copyright 2003-2025 Ciaran Anscomb
+ *  \copyright Copyright 2003-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -70,6 +70,7 @@
 #include "part.h"
 #include "path.h"
 #include "printer.h"
+#include "rom.h"
 #include "romlist.h"
 #include "screenshot.h"
 #include "snapshot.h"
@@ -128,7 +129,6 @@ struct trap_def {
 
 	// Internal
 	unsigned long counter;
-	struct breakpoint *bp;
 	struct xroar_timeout *timeout_data;
 };
 
@@ -136,7 +136,7 @@ static unsigned num_trap_defs = 0;
 static struct trap_def *trap_defs = NULL;
 static struct trap_def *cur_trap_def = NULL;
 
-static _Bool tape_motor_state = 0;
+static bool tape_motor_state = 0;
 static event_ticks tape_motor_on_time = 0;
 static struct slist *tape_motor_traps = NULL;
 
@@ -144,6 +144,7 @@ static void set_trap(const char *);
 static void set_trap_count(const char *);
 
 static void handle_trap(void *);
+static void handle_trap_new(void *, bool RnW, uint32_t A);
 static void enable_all_traps(void);
 static void disable_all_traps(void);
 
@@ -166,20 +167,20 @@ struct private_cfg {
 		int keymap;
 		int cpu;
 		char *palette;
-		_Bool bas_dfn;
+		bool bas_dfn;
 		char *bas;
-		_Bool extbas_dfn;
+		bool extbas_dfn;
 		char *extbas;
-		_Bool altbas_dfn;
+		bool altbas_dfn;
 		char *altbas;
-		_Bool ext_charset_dfn;
+		bool ext_charset_dfn;
 		char *ext_charset;
 		int tv_type;
 		int tv_input;
 		int vdg_type;
 		int ram_org;
 		int ram_init;
-		_Bool cart_dfn;
+		bool cart_dfn;
 		char *cart;
 		int ram;
 		struct slist *opts;
@@ -189,9 +190,9 @@ struct private_cfg {
 	struct {
 		char *description;
 		char *type;
-		_Bool rom_dfn;
+		bool rom_dfn;
 		char *rom;
-		_Bool rom2_dfn;
+		bool rom2_dfn;
 		char *rom2;
 		int becker;
 		int autorun;
@@ -201,6 +202,7 @@ struct private_cfg {
 		} mpi;
 		struct slist *opts;
 	} cart;
+	bool cart_dfn;
 
 	// Cassettes
 	struct {
@@ -213,7 +215,7 @@ struct private_cfg {
 	struct {
 		int layout;
 		int lang;
-		_Bool translate;
+		bool translate;
 		struct slist *type_list;
 	} kbd;
 
@@ -233,19 +235,20 @@ struct private_cfg {
 
 	// Video
 	struct {
-		_Bool fullscreen;
+		bool fullscreen;
 		int frameskip;
 		int ccr;
 		int gl_filter;
 		int vsync;
-		_Bool vdg_inverted_text;
+		bool vdg_inverted_text;
 		int picture;
-		_Bool ntsc_scaling;
+		bool ntsc_scaling;
 		int brightness;
 		int contrast;
 		int saturation;
 		int hue;
-		_Bool colour_killer;
+		bool monochrome;
+		bool colour_killer;
 	} vo;
 
 	// Audio
@@ -258,7 +261,7 @@ struct private_cfg {
 	// Joysticks
 	struct {
 #ifdef HAVE_WASM
-		_Bool wasm_virtual;
+		bool wasm_virtual;
 #endif
 		char *db_file;
 		char *description;
@@ -281,16 +284,16 @@ struct private_cfg {
 #ifdef WANT_TRAPS
 		struct trap_def trap_def;
 #endif
-		_Bool ratelimit;
+		bool ratelimit;
 	} debug;
 
 #ifndef HAVE_WASM
 	// Other options
 	struct {
-		_Bool joystick_print_list;
-		_Bool config_print;
-		_Bool config_print_all;
-		_Bool config_autosave;
+		bool joystick_print_list;
+		bool config_print;
+		bool config_print_all;
+		bool config_autosave;
 	} help;
 #endif
 };
@@ -301,6 +304,7 @@ static struct private_cfg private_cfg = {
 	.machine.tv_type = ANY_AUTO,
 	.machine.tv_input = ANY_AUTO,
 	.machine.vdg_type = -1,
+	.machine.ram = ANY_AUTO,
 	.machine.ram_org = ANY_AUTO,
 	.machine.ram_init = ANY_AUTO,
 	.cart.becker = ANY_AUTO,
@@ -352,6 +356,7 @@ static unsigned autorun_media_slot = media_slot_none;
 /* Helper functions used by configuration */
 static void set_default_machine(const char *name);
 static void set_machine(const char *name);
+static void apply_cart_options(void);
 static void set_cart(const char *name);
 static void add_load(const char *arg);
 static void add_run(const char *arg);
@@ -365,14 +370,13 @@ static void set_joystick_button(const char *spec);
 #ifndef HAVE_WASM
 static void helptext(void);
 static void versiontext(void);
-static void config_print_all(FILE *f, _Bool all);
+static void config_print_all(FILE *f, bool all);
 #endif
 
 static void xroar_ui_state_notify(void *, int tag, void *smsg);
 static void xroar_ui_set_machine(void *, int tag, void *smsg);
 static void xroar_ui_set_cartridge(void *, int tag, void *smsg);
 static void xroar_ui_set_frameskip(void *, int tag, void *smsg);
-static void xroar_ui_set_picture(void *, int tag, void *smsg);
 static void xroar_ui_set_print_destination(void *, int tag, void *smsg);
 static void xroar_ui_set_print_file(void *, int tag, void *smsg);
 static void xroar_ui_set_print_pipe(void *, int tag, void *smsg);
@@ -385,12 +389,13 @@ static unsigned load_hd_to_drive = 0;
 
 static struct joystick_config *cur_joy_config = NULL;
 
-static struct xconfig_option const xroar_options[];
+static const struct xconfig_set xroar_option_set;
 
 // Config autosave functions
 #ifdef AUTOSAVE_PREFIX
-static _Bool have_autosave_flag_file(void);
-static _Bool create_autosave_flag_file(void);
+static bool inhibit_autosave;
+static bool have_autosave_flag_file(void);
+static bool create_autosave_flag_file(void);
 static void remove_autosave_flag_file(void);
 #endif
 
@@ -444,7 +449,8 @@ static char const * const default_config[] = {
 	"machine-desc 'Dragon 64 + SAMx8 (512K)'",
 	"machine-arch dragon64",
 	"tv-type pal",
-	"ram 512",
+	"ram 0",
+	"machine-opt sam=samx8",
 	// CoCo
 	"machine coco",
 	"machine-desc 'Tandy CoCo (PAL)'",
@@ -834,6 +840,7 @@ static struct {
 	{ "DGN", FILETYPE_BIN },
 	{ "CCO", FILETYPE_BIN },
 	{ "HEX", FILETYPE_HEX },
+	{ "S19", FILETYPE_S19 },
 	{ "CAS", FILETYPE_CAS },
 	{ "C10", FILETYPE_CAS },
 	{ "K7",  FILETYPE_K7  },
@@ -873,10 +880,14 @@ static struct {
 struct ui_interface *xroar_init(int argc, char **argv) {
 	int argn = 1, ret;
 	char *conffile = NULL;
-	_Bool no_conffile = 0;
-	_Bool no_builtin = 0;
+	bool no_conffile = 0;
+	bool no_builtin = 0;
 #ifdef WINDOWS32
-	_Bool alloc_console = 0;
+	int alloc_console = -1;
+#endif
+
+#ifdef AUTOSAVE_PREFIX
+	inhibit_autosave = 0;
 #endif
 
 	// Parse early options.  These affect how the rest of the config is
@@ -889,6 +900,9 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 			if (conffile)
 				sdsfree(conffile);
 			conffile = sdsnew(argv[argn+1]);
+#ifdef AUTOSAVE_PREFIX
+			inhibit_autosave = 1;
+#endif
 			argn += 2;
 		} else if (argn < argc && 0 == strcmp(argv[argn], "-no-c")) {
 			// -no-c, disable conffile
@@ -928,7 +942,7 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 		xroar.cfg.file.rompath = xstrdup(ROMPATH);
 		// Process builtin directives
 		for (unsigned i = 0; i < ARRAY_N_ELEMENTS(default_config); i++) {
-			xconfig_parse_line(xroar_options, default_config[i]);
+			xconfig_parse_line(&xroar_option_set, default_config[i]);
 		}
 
 		// Finish any machine or cart config in defaults.
@@ -940,6 +954,7 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 	// Don't auto-select last machine or cart in defaults.
 	xroar.machine_config = NULL;
 	selected_cart_config = NULL;
+	private_cfg.cart_dfn = 0;
 	cur_joy_config = NULL;
 
 	// Finished processing default configuration.
@@ -967,7 +982,7 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 			conffile = find_in_path(xroar_conf_path, "xroar.conf");
 		}
 		if (conffile) {
-			(void)xconfig_parse_file(xroar_options, conffile);
+			(void)xconfig_parse_file(&xroar_option_set, conffile);
 			sdsfree(conffile);
 
 			// Finish any machine or cart config in config file.
@@ -980,6 +995,7 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 	// Don't auto-select last machine or cart in config file.
 	xroar.machine_config = NULL;
 	selected_cart_config = NULL;
+	private_cfg.cart_dfn = 0;
 	cur_joy_config = NULL;
 
 	// Finished processing config file.
@@ -988,7 +1004,7 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 
 	// Parse command line options.
 
-	ret = xconfig_parse_cli(xroar_options, argc, argv, &argn);
+	ret = xconfig_parse_cli(&xroar_option_set, argc, argv, &argn);
 	if (ret != XCONFIG_OK) {
 		exit(EXIT_FAILURE);
 	}
@@ -1012,9 +1028,11 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 		exit(EXIT_FAILURE);
 	}
 
+	bool no_cart = (private_cfg.cart_dfn && selected_cart_config == NULL);
+
 	// Finish any machine or cart config on command line.
 	set_machine(NULL);
-	set_cart(NULL);
+	apply_cart_options();
 	set_joystick(NULL);
 	set_trap(NULL);
 
@@ -1088,7 +1106,7 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 	// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 	// Default to enabling default_cart (typically a DOS cart)
-	_Bool auto_dos = 1;
+	bool auto_dos = 1;
 
 	// Attaching a tape generally means we don't want a DOS.
 	if (!selected_cart_config && private_cfg.file.tape) {
@@ -1107,7 +1125,7 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 
 	// But wait, if there's a cartridge selected already, can't have a DOS.
 	// Also if we're going to load a snapshot, it's all irrelevant.
-	if (selected_cart_config || private_cfg.file.snapshot) {
+	if (no_cart || selected_cart_config || private_cfg.file.snapshot) {
 		auto_dos = 0;
 	}
 
@@ -1160,12 +1178,22 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 	ui_messenger_preempt_group(xroar.msgr_client_id, ui_tag_ratelimit_latch, MESSENGER_NOTIFY_DELEGATE(xroar_ui_set_ratelimit_latch, &xroar));
 	ui_messenger_preempt_group(xroar.msgr_client_id, ui_tag_config_autosave, MESSENGER_NOTIFY_DELEGATE(xroar_ui_set_config_autosave, &xroar));
 
-	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_picture, MESSENGER_NOTIFY_DELEGATE(xroar_ui_set_picture, &xroar));
 	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_print_destination, MESSENGER_NOTIFY_DELEGATE(xroar_ui_set_print_destination, NULL));
 	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_print_file, MESSENGER_NOTIFY_DELEGATE(xroar_ui_set_print_file, NULL));
 	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_print_pipe, MESSENGER_NOTIFY_DELEGATE(xroar_ui_set_print_pipe, NULL));
 
 	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_tape_motor, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
+	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_monochrome, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
+	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_cmp_colour_killer, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
+	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_ccr, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
+	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_gl_filter, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
+	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_picture, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
+	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_ntsc_scaling, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
+	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_brightness, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
+	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_contrast, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
+	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_saturation, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
+	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_hue, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
+	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_gain, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
 	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_hkbd_layout, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
 	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_hkbd_lang, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
 	ui_messenger_join_group(xroar.msgr_client_id, ui_tag_kbd_translate, MESSENGER_NOTIFY_DELEGATE(xroar_ui_state_notify, &xroar));
@@ -1275,6 +1303,7 @@ struct ui_interface *xroar_init(int argc, char **argv) {
 	ui_update_state(-1, ui_tag_tape_flag_pad_auto, private_cfg.tape.pad_auto, NULL);
 	ui_update_state(-1, ui_tag_tape_flag_rewrite, private_cfg.tape.rewrite, NULL);
 
+	ui_update_state(-1, ui_tag_monochrome, private_cfg.vo.monochrome, NULL);
 	ui_update_state(-1, ui_tag_cmp_colour_killer, private_cfg.vo.colour_killer, NULL);
 	ui_update_state(-1, ui_tag_gl_filter, private_cfg.vo.gl_filter, NULL);
 	ui_update_state(-1, ui_tag_vsync, private_cfg.vo.vsync, NULL);
@@ -1343,7 +1372,7 @@ void xroar_init_finish(void) {
 		// Floppy disks
 		for (unsigned i = 0; i < 4; i++) {
 			if (private_cfg.file.fd[i]) {
-				_Bool autorun = (autorun_media_slot == (media_slot_fd0 + i));
+				bool autorun = (autorun_media_slot == (media_slot_fd0 + i));
 				xroar_load_disk(private_cfg.file.fd[i], i, autorun);
 			}
 		}
@@ -1408,8 +1437,9 @@ static void xroar_ui_set_config_autosave(void *sptr, int tag, void *smsg) {
 #ifndef AUTOSAVE_PREFIX
 	uimsg->value = 0;
 #else
-	_Bool autosave = private_cfg.help.config_autosave;
-	autosave = ui_msg_adjust_value_range(uimsg, autosave, 0, 0, 1, UI_ADJUST_FLAG_CYCLE);
+	bool autosave = private_cfg.help.config_autosave;
+	autosave = ui_msg_adjust_value_range(uimsg, autosave, 0, 0, 1, UI_ADJUST_FLAG_CYCLE)
+	           && !inhibit_autosave;
 	private_cfg.help.config_autosave = autosave;
 	uimsg->value = autosave;
 #endif
@@ -1433,7 +1463,7 @@ static void save_config(void) {
  */
 
 void xroar_shutdown(void) {
-	static _Bool shutting_down = 0;
+	static bool shutting_down = 0;
 	if (shutting_down)
 		return;
 	shutting_down = 1;
@@ -1451,6 +1481,7 @@ void xroar_shutdown(void) {
 	joystick_shutdown();
 	cart_config_remove_all();
 	machine_config_remove_all();
+	rom_meta_remove_all();
 	xroar.machine_config = NULL;
 	if (xroar.ao_interface) {
 		DELEGATE_SAFE_CALL(xroar.ao_interface->free);
@@ -1471,7 +1502,7 @@ void xroar_shutdown(void) {
 	vdrive_interface_free(xroar.vdrive_interface);
 	tape_interface_free(xroar.tape_interface);
 	hk_shutdown();
-	xconfig_shutdown(xroar_options);
+	xconfig_shutdown(&xroar_option_set);
 	if (xroar.ui_interface) {
 		DELEGATE_SAFE_CALL(xroar.ui_interface->free);
 	}
@@ -1492,8 +1523,8 @@ void xroar_shutdown(void) {
 #define PSEP "/"
 #endif
 
-static _Bool have_autosave_flag_file(void) {
-	_Bool have_flag_file = 0;
+static bool have_autosave_flag_file(void) {
+	bool have_flag_file = 0;
 	sds flag_file = path_interp(AUTOSAVE_PREFIX""PSEP"autosave");
 	struct stat statbuf;
 	have_flag_file = (stat(flag_file, &statbuf) == 0);
@@ -1501,7 +1532,7 @@ static _Bool have_autosave_flag_file(void) {
 	return have_flag_file;
 }
 
-static _Bool create_autosave_flag_file(void) {
+static bool create_autosave_flag_file(void) {
 	// If flag file already exists, do nothing
 	if (have_autosave_flag_file()) {
 		return 1;
@@ -1518,9 +1549,9 @@ static _Bool create_autosave_flag_file(void) {
 		}
 	} else {
 #ifdef WINDOWS32
-		_Bool err = (_mkdir(prefix) != 0);
+		bool err = (_mkdir(prefix) != 0);
 #else
-		_Bool err = (mkdir(prefix, 0755) != 0);
+		bool err = (mkdir(prefix, 0755) != 0);
 #endif
 		if (err) {
 			LOG_MOD_WARN("config", "%s: %s\n", prefix, strerror(errno));
@@ -1641,6 +1672,10 @@ void xroar_load_file_by_type(const char *filename, int autorun) {
 		intel_hex_read(filename, autorun);
 		return;
 
+	case FILETYPE_S19:
+		motorola_s19_read(filename, autorun);
+		return;
+
 	case FILETYPE_SNA:
 		read_snapshot(filename);
 		return;
@@ -1694,14 +1729,14 @@ static void do_load_binaries(void *sptr) {
 	(void)sptr;
 	for (struct slist *iter = private_cfg.file.binaries; iter; iter = iter->next) {
 		char *filename = iter->data;
-		_Bool autorun = (autorun_media_slot == media_slot_binary) && !iter->next;
+		bool autorun = (autorun_media_slot == media_slot_binary) && !iter->next;
 		xroar_load_file_by_type(filename, autorun);
 	}
 	slist_free_full(private_cfg.file.binaries, (slist_free_func)free);
 	private_cfg.file.binaries = NULL;
 }
 
-void xroar_load_disk(const char *filename, int drive, _Bool autorun) {
+void xroar_load_disk(const char *filename, int drive, bool autorun) {
 	if (drive < 0 || drive >= 4)
 		drive = 0;
 	xroar_insert_disk_file(drive, filename);
@@ -1775,8 +1810,7 @@ void xroar_cancel_timeout(struct xroar_timeout *timeout) {
 
 /* Helper functions */
 
-void xroar_set_trace(int mode) {
-	(void)mode;
+void xroar_set_trace(int mode, unsigned n) {
 #ifdef TRACE
 	switch (mode) {
 	case XROAR_OFF: default:
@@ -1789,6 +1823,10 @@ void xroar_set_trace(int mode) {
 		logging.trace_cpu = !logging.trace_cpu;
 		break;
 	}
+	logging.trace_cpu_counter = n;
+#else
+	(void)mode;
+	(void)n;
 #endif
 }
 
@@ -1821,14 +1859,15 @@ void xroar_new_disk(int drive) {
 	ui_update_state(-1, ui_tag_disk_write_enable, 1, (void *)(intptr_t)drive);
 	ui_update_state(-1, ui_tag_disk_write_back, 1, (void *)(intptr_t)drive);
 	LOG_MOD_DEBUG(1, "xroar", "new unformatted disk in drive %d: %s\n", 1+drive, filename);
+	free(filename);
 }
 
 void xroar_insert_disk_file(int drive, const char *filename) {
 	if (!filename) return;
 	struct vdisk *disk = vdisk_load(filename);
 	vdrive_insert_disk(xroar.vdrive_interface, drive, disk);
-	_Bool write_enable = 0;
-	_Bool write_back = 0;
+	bool write_enable = 0;
+	bool write_back = 0;
 	if (disk) {
 		write_enable = !disk->write_protect;  // note inverted
 		write_back = disk->write_back;
@@ -1846,6 +1885,7 @@ void xroar_insert_disk(int drive) {
 	}
 	char *filename = DELEGATE_CALL(xroar.ui_interface->filereq_interface->load_filename, "Load floppy image");
 	xroar_insert_disk_file(drive, filename);
+	free(filename);
 }
 
 void xroar_eject_disk(int drive) {
@@ -1893,7 +1933,7 @@ static void xroar_ui_state_notify(void *sptr, int tag, void *smsg) {
 		// many time a BASIC ROM is expected to flip that state, and
 		// ignore the first N?
 		{
-			_Bool new_motor_state = (value > 0);
+			bool new_motor_state = (value > 0);
 			if (new_motor_state == tape_motor_state) {
 				break;
 			}
@@ -1901,8 +1941,8 @@ static void xroar_ui_state_notify(void *sptr, int tag, void *smsg) {
 			if (tape_motor_state) {
 				tape_motor_on_time = event_current_tick;
 			}
-			_Bool motor_off = !tape_motor_state;
-			_Bool cancel_timeout = tape_motor_state;
+			bool motor_off = !tape_motor_state;
+			bool cancel_timeout = tape_motor_state;
 			if (motor_off) {
 				int delta = event_tick_delta(event_current_tick, tape_motor_on_time);
 				if (delta >= 0 && delta <= 416) {
@@ -1917,6 +1957,7 @@ static void xroar_ui_state_notify(void *sptr, int tag, void *smsg) {
 					// Temporarily remove timeout if cancelled
 					char *old_timeout = trap->timeout;
 					if (cancel_timeout) {
+						--trap->counter;
 						trap->timeout = NULL;
 					}
 					handle_trap(trap);
@@ -1938,6 +1979,55 @@ static void xroar_ui_state_notify(void *sptr, int tag, void *smsg) {
 #endif
 		break;
 
+	case ui_tag_monochrome:
+		private_cfg.vo.monochrome = value;
+		break;
+
+	case ui_tag_cmp_colour_killer:
+		private_cfg.vo.colour_killer = value;
+		break;
+
+	case ui_tag_ccr:
+		private_cfg.vo.ccr = value;
+		break;
+
+	case ui_tag_gl_filter:
+		private_cfg.vo.gl_filter = value;
+		break;
+
+	case ui_tag_picture:
+		emu->state.vo.picture = uimsg->value;
+		private_cfg.vo.picture = value;
+		break;
+
+	case ui_tag_ntsc_scaling:
+		private_cfg.vo.ntsc_scaling = value;
+		break;
+
+	case ui_tag_brightness:
+		private_cfg.vo.brightness = value;
+		break;
+
+	case ui_tag_contrast:
+		private_cfg.vo.contrast = value;
+		break;
+
+	case ui_tag_saturation:
+		private_cfg.vo.saturation = value;
+		break;
+
+	case ui_tag_hue:
+		private_cfg.vo.hue = value;
+		break;
+
+	case ui_tag_gain:
+		if (uimsg->data) {
+			float db = *(float *)uimsg->data;
+			private_cfg.ao.volume = -1;
+			private_cfg.ao.gain = db;
+		}
+		break;
+
 	case ui_tag_hkbd_layout:
 		private_cfg.kbd.layout = value;
 		break;
@@ -1953,16 +2043,6 @@ static void xroar_ui_state_notify(void *sptr, int tag, void *smsg) {
 	default:
 		break;
 	}
-}
-
-// Receive notifications when the picture (viewport) is changed by user so we
-// know to stop trying to set it automatically.
-
-static void xroar_ui_set_picture(void *sptr, int tag, void *smsg) {
-	(void)tag;
-	struct xroar *emu = sptr;
-	struct ui_state_message *uimsg = smsg;
-	emu->state.vo.picture = uimsg->value;
 }
 
 // If ratelimit_latch is 0 (no rate limit), it overrides ephemeral ratelimit
@@ -2002,9 +2082,9 @@ static void xroar_ui_set_frameskip(void *sptr, int tag, void *smsg) {
 	emu->state.vo.frameskip = uimsg->value;
 }
 
-void xroar_set_pause(_Bool notify, int action) {
+void xroar_set_pause(bool notify, int action) {
 	if (xroar.machine->set_pause) {
-		_Bool state = xroar.machine->set_pause(xroar.machine, action);
+		bool state = xroar.machine->set_pause(xroar.machine, action);
 		// TODO: UI indication of paused state
 		(void)state;
 		(void)notify;
@@ -2014,11 +2094,13 @@ void xroar_set_pause(_Bool notify, int action) {
 void xroar_load_file(void) {
 	char *filename = DELEGATE_CALL(xroar.ui_interface->filereq_interface->load_filename, "Load file");
 	xroar_load_file_by_type(filename, 0);
+	free(filename);
 }
 
 void xroar_run_file(void) {
 	char *filename = DELEGATE_CALL(xroar.ui_interface->filereq_interface->load_filename, "Run file");
 	xroar_load_file_by_type(filename, 1);
+	free(filename);
 }
 
 // Printer interface
@@ -2125,8 +2207,8 @@ void xroar_connect_machine(void) {
 
 	connect_interfaces();
 
-	_Bool is_coco3 = strcmp(xroar.machine_config->architecture, "coco3") == 0;
-	_Bool is_coco = is_coco3 || strcmp(xroar.machine_config->architecture, "coco") == 0;
+	bool is_coco3 = strcmp(xroar.machine_config->architecture, "coco3") == 0;
+	bool is_coco = is_coco3 || strcmp(xroar.machine_config->architecture, "coco") == 0;
 
 	if (is_coco) {
 		vdisk_set_interleave(VDISK_SINGLE_DENSITY, 5);
@@ -2180,7 +2262,7 @@ static void xroar_ui_set_machine(void *sptr, int tag, void *smsg) {
 	// Verify ROMs required by this machine (and any default cartridge)
 	// are available in the WebAssembly build.  If not, schedule an event
 	// to retry once any file transfers are complete.
-	_Bool waiting = !wasm_ui_prepare_machine(mc);
+	bool waiting = !wasm_ui_prepare_machine(mc);
 	if (mc->cart_enabled && mc->default_cart) {
 		struct cart_config *cc = cart_config_by_name(mc->default_cart);
 		cart_config_complete(cc);
@@ -2260,7 +2342,7 @@ static void xroar_ui_set_cartridge(void *sptr, int tag, void *smsg) {
 	// Verify ROMs required by this cartridge are available in the
 	// WebAssembly build.  If not, schedule an event to retry once any file
 	// transfers are complete.
-	_Bool waiting = !wasm_ui_prepare_cartridge(cc);
+	bool waiting = !wasm_ui_prepare_cartridge(cc);
 	if (waiting) {
 		wasm_queue_message_value_event(ui_tag_cartridge, cc ? cc->id : 0);
 		uimsg->value = old_ccid;
@@ -2321,6 +2403,7 @@ void xroar_save_snapshot(void) {
 	char *filename = DELEGATE_CALL(xroar.ui_interface->filereq_interface->save_filename, "Save snapshot");
 	if (filename) {
 		write_snapshot(filename);
+		free(filename);
 	}
 }
 
@@ -2333,6 +2416,7 @@ void xroar_insert_input_tape_file(const char *filename) {
 void xroar_insert_input_tape(void) {
 	char *filename = DELEGATE_CALL(xroar.ui_interface->filereq_interface->load_filename, "Select input tape");
 	xroar_insert_input_tape_file(filename);
+	free(filename);
 }
 
 void xroar_eject_input_tape(void) {
@@ -2349,6 +2433,7 @@ void xroar_insert_output_tape_file(const char *filename) {
 void xroar_insert_output_tape(void) {
 	char *filename = DELEGATE_CALL(xroar.ui_interface->filereq_interface->save_filename, "Select output tape");
 	xroar_insert_output_tape_file(filename);
+	free(filename);
 }
 
 void xroar_eject_output_tape(void) {
@@ -2376,6 +2461,7 @@ void xroar_screenshot(void) {
 		return;
 
 	(void)screenshot_write_png(filename, xroar.vo_interface);
+	free(filename);
 #endif
 }
 #endif
@@ -2452,10 +2538,9 @@ static void set_machine(const char *name) {
 			xroar.machine_config->vdg_type = private_cfg.machine.vdg_type;
 			private_cfg.machine.vdg_type = -1;
 		}
-		if (private_cfg.machine.ram > 0) {
+		if (private_cfg.machine.ram != ANY_AUTO) {
 			xroar.machine_config->ram = private_cfg.machine.ram;
-			xroar.machine_config->ram_org = ANY_AUTO;
-			private_cfg.machine.ram = 0;
+			private_cfg.machine.ram = ANY_AUTO;
 		}
 		if (private_cfg.machine.ram_org != ANY_AUTO) {
 			xroar.machine_config->ram_org = private_cfg.machine.ram_org;
@@ -2514,9 +2599,76 @@ static void set_machine(const char *name) {
 	}
 }
 
+/* Applies defined cart-related command-line options into either the current
+ * cart config or the current machine's default cart config. */
+
+static void apply_cart_options(void) {
+	// Apply any unassigned config to either the current cart config or the
+	// current machine's default cart config.
+	struct cart_config *cc = NULL;
+	if (selected_cart_config) {
+		cc = selected_cart_config;
+	} else if (xroar.machine_config) {
+		cc = cart_config_by_name(xroar.machine_config->default_cart);
+	}
+
+	if (!cc)
+		return;
+
+	if (private_cfg.cart.description) {
+		free(cc->description);
+		cc->description = private_cfg.cart.description;
+		private_cfg.cart.description = NULL;
+	}
+	if (private_cfg.cart.type) {
+		free(cc->type);
+		cc->type = private_cfg.cart.type;
+		private_cfg.cart.type = NULL;
+	}
+	if (private_cfg.cart.rom_dfn) {
+		private_cfg.cart.rom_dfn = 0;
+		cc->rom_dfn = 1;
+		free(cc->rom);
+		cc->rom = private_cfg.cart.rom;
+		private_cfg.cart.rom = NULL;
+	}
+	if (private_cfg.cart.rom2_dfn) {
+		private_cfg.cart.rom2_dfn = 0;
+		cc->rom2_dfn = 1;
+		free(cc->rom2);
+		cc->rom2 = private_cfg.cart.rom2;
+		private_cfg.cart.rom2 = NULL;
+	}
+	if (private_cfg.cart.becker != ANY_AUTO) {
+		cc->becker_port = private_cfg.cart.becker;
+		private_cfg.cart.becker = ANY_AUTO;
+	}
+	if (private_cfg.cart.autorun != ANY_AUTO) {
+		cc->autorun = private_cfg.cart.autorun;
+		private_cfg.cart.autorun = ANY_AUTO;
+	}
+	if (private_cfg.cart.mpi.initial_slot != ANY_AUTO) {
+		cc->mpi.initial_slot = private_cfg.cart.mpi.initial_slot;
+		private_cfg.cart.mpi.initial_slot = ANY_AUTO;
+	}
+	for (unsigned i = 0; i < 4; i++) {
+		if (private_cfg.cart.mpi.slot_cart_name[i]) {
+			free(cc->mpi.slot_cart_name[i]);
+			cc->mpi.slot_cart_name[i] = private_cfg.cart.mpi.slot_cart_name[i];
+			private_cfg.cart.mpi.slot_cart_name[i] = NULL;
+		}
+	}
+	if (private_cfg.cart.opts) {
+		cc->opts = slist_concat(cc->opts, private_cfg.cart.opts);
+		private_cfg.cart.opts = NULL;
+	}
+	cart_config_complete(cc);
+}
+
 /* Called when a "-cart" option is encountered.  If an existing cart config was
-* in progress, copies any cart-related options into it and clears those
-* options.  Starts a new config.  */
+ * in progress, copies any cart-related options into it and clears those
+ * options.  Starts a new config.  */
+
 static void set_cart(const char *name) {
 #ifdef LOGGING
 	if (name && 0 == c_strcasecmp(name, "help")) {
@@ -2529,70 +2681,15 @@ static void set_cart(const char *name) {
 		exit(EXIT_SUCCESS);
 	}
 #endif
-	// Apply any unassigned config to either the current cart config or the
-	// current machine's default cart config.
-	struct cart_config *cc = NULL;
-	if (selected_cart_config) {
-		cc = selected_cart_config;
-	} else if (xroar.machine_config) {
-		cc = cart_config_by_name(xroar.machine_config->default_cart);
-	}
-	if (cc) {
-		if (private_cfg.cart.description) {
-			free(cc->description);
-			cc->description = private_cfg.cart.description;
-			private_cfg.cart.description = NULL;
-		}
-		if (private_cfg.cart.type) {
-			free(cc->type);
-			cc->type = private_cfg.cart.type;
-			private_cfg.cart.type = NULL;
-		}
-		if (private_cfg.cart.rom_dfn) {
-			private_cfg.cart.rom_dfn = 0;
-			cc->rom_dfn = 1;
-			free(cc->rom);
-			cc->rom = private_cfg.cart.rom;
-			private_cfg.cart.rom = NULL;
-		}
-		if (private_cfg.cart.rom2_dfn) {
-			private_cfg.cart.rom2_dfn = 0;
-			cc->rom2_dfn = 1;
-			free(cc->rom2);
-			cc->rom2 = private_cfg.cart.rom2;
-			private_cfg.cart.rom2 = NULL;
-		}
-		if (private_cfg.cart.becker != ANY_AUTO) {
-			cc->becker_port = private_cfg.cart.becker;
-			private_cfg.cart.becker = ANY_AUTO;
-		}
-		if (private_cfg.cart.autorun != ANY_AUTO) {
-			cc->autorun = private_cfg.cart.autorun;
-			private_cfg.cart.autorun = ANY_AUTO;
-		}
-		if (private_cfg.cart.mpi.initial_slot != ANY_AUTO) {
-			cc->mpi.initial_slot = private_cfg.cart.mpi.initial_slot;
-			private_cfg.cart.mpi.initial_slot = ANY_AUTO;
-		}
-		for (unsigned i = 0; i < 4; i++) {
-			if (private_cfg.cart.mpi.slot_cart_name[i]) {
-				free(cc->mpi.slot_cart_name[i]);
-				cc->mpi.slot_cart_name[i] = private_cfg.cart.mpi.slot_cart_name[i];
-				private_cfg.cart.mpi.slot_cart_name[i] = NULL;
-			}
-		}
-		if (private_cfg.cart.opts) {
-			cc->opts = slist_concat(cc->opts, private_cfg.cart.opts);
-			private_cfg.cart.opts = NULL;
-		}
-		cart_config_complete(cc);
-	}
+	apply_cart_options();
 	if (name) {
 		selected_cart_config = cart_config_by_name(name);
 		if (!selected_cart_config) {
 			selected_cart_config = cart_config_new();
 			selected_cart_config->name = xstrdup(name);
 		}
+	} else {
+		selected_cart_config = NULL;
 	}
 }
 
@@ -2626,6 +2723,8 @@ static enum media_slot add_load_file(const char *filename) {
 		break;
 
 	case FILETYPE_BIN:
+	case FILETYPE_HEX:
+	case FILETYPE_S19:
 		private_cfg.file.binaries = slist_append(private_cfg.file.binaries, xstrdup(filename));
 		slot = media_slot_binary;
 		break;
@@ -2740,7 +2839,7 @@ static void set_kbd_bind(const char *spec) {
 		} else {
 			dkey = tmp;
 		}
-		_Bool preempt = 0;
+		bool preempt = 0;
 		if (flag && c_strncasecmp(flag, "pre", 3) == 0) {
 			preempt = 1;
 		}
@@ -2856,7 +2955,7 @@ static void parse_range_ul(const char *str, unsigned long *a, unsigned long *b) 
 	free(str_copy);
 }
 
-static void enable_trap(struct trap_def *trap, _Bool enable) {
+static void enable_trap(struct trap_def *trap, bool enable) {
 	if (0 == c_strcasecmp(trap->cond, "immediate") ||
 	    0 == strcmp(trap->cond, "-")) {
 		if (enable) {
@@ -2872,11 +2971,6 @@ static void enable_trap(struct trap_def *trap, _Bool enable) {
 		return;
 	}
 	assert(xroar.machine != NULL);
-	struct bp_session *bps = xroar.machine->get_interface(xroar.machine, "bp-session");
-	if (!bps) {
-		LOG_WARN("%s: no breakpoint session\n", xroar.machine_config->name);
-		return;
-	}
 	char *cond_copy = xstrdup(trap->cond);
 	char *val = cond_copy;
 	char *key = strsep(&val, "=");
@@ -2888,41 +2982,36 @@ static void enable_trap(struct trap_def *trap, _Bool enable) {
 			if (b == -1UL) {
 				b = a;
 			}
-			if (b > a) {
+			if (a > b) {
 				unsigned long c = a;
 				a = b;
 				b = c;
 			}
 			if (0 == c_strcasecmp(key, "pc")) {
 				if (enable) {
-					struct breakpoint *bp = xmalloc(sizeof(*bp));
-					*bp = (struct breakpoint){0};
-					bp->address = a;
-					bp->handler = DELEGATE_AS0(void, handle_trap, trap);
-					bp_add(bps, bp);
-					trap->bp = bp;
-				} else if (trap->bp) {
-					bp_remove(bps, trap->bp);
-					free(trap->bp);
-					trap->bp = NULL;
+					machine_add_breakpoint(xroar.machine, a, DELEGATE_AS2(void, bool, uint32, handle_trap_new, trap));
+				} else {
+					machine_remove_breakpoint(xroar.machine, a, DELEGATE_AS2(void, bool, uint32, handle_trap_new, trap));
 				}
 			} else if (0 == c_strcasecmp(key, "read")) {
 				if (enable) {
-					bp_wp_add_range(bps, BP_WP_READ, a, b, DELEGATE_AS0(void, handle_trap, trap));
+					machine_add_watchpoint(xroar.machine, 1, a, b, DELEGATE_AS2(void, bool, uint32, handle_trap_new, trap));
 				} else {
-					bp_wp_remove_range(bps, BP_WP_READ, a, b);
+					machine_remove_watchpoint(xroar.machine, 1, a, b, DELEGATE_AS2(void, bool, uint32, handle_trap_new, trap));
 				}
 			} else if (0 == c_strcasecmp(key, "write")) {
 				if (enable) {
-					bp_wp_add_range(bps, BP_WP_WRITE, a, b, DELEGATE_AS0(void, handle_trap, trap));
+					machine_add_watchpoint(xroar.machine, 0, a, b, DELEGATE_AS2(void, bool, uint32, handle_trap_new, trap));
 				} else {
-					bp_wp_remove_range(bps, BP_WP_WRITE, a, b);
+					machine_remove_watchpoint(xroar.machine, 0, a, b, DELEGATE_AS2(void, bool, uint32, handle_trap_new, trap));
 				}
 			} else if (0 == c_strcasecmp(key, "access")) {
 				if (enable) {
-					bp_wp_add_range(bps, BP_WP_ACCESS, a, b, DELEGATE_AS0(void, handle_trap, trap));
+					machine_add_watchpoint(xroar.machine, 1, a, b, DELEGATE_AS2(void, bool, uint32, handle_trap_new, trap));
+					machine_add_watchpoint(xroar.machine, 0, a, b, DELEGATE_AS2(void, bool, uint32, handle_trap_new, trap));
 				} else {
-					bp_wp_remove_range(bps, BP_WP_ACCESS, a, b);
+					machine_remove_watchpoint(xroar.machine, 1, a, b, DELEGATE_AS2(void, bool, uint32, handle_trap_new, trap));
+					machine_remove_watchpoint(xroar.machine, 0, a, b, DELEGATE_AS2(void, bool, uint32, handle_trap_new, trap));
 				}
 			}
 		}
@@ -2942,6 +3031,13 @@ static void disable_all_traps(void) {
 	}
 }
 
+// Temporarily wrap handle_trap() until we modernise watchpoints too
+static void handle_trap_new(void *sptr, bool RnW, uint32_t A) {
+	(void)RnW;
+	(void)A;
+	handle_trap(sptr);
+}
+
 static void handle_trap(void *sptr) {
 	struct trap_def *trap = sptr;
 	struct trap_count_range *range = trap->count ? trap->count->data : NULL;
@@ -2959,13 +3055,13 @@ static void handle_trap(void *sptr) {
 		LOG_MOD_DEBUG(2, "trap", "timeout: %s\n", trap->timeout);
 		trap->timeout_data = xroar_set_timeout(trap->timeout);
 	}
-	if (trap->trace > 0) {
+	if (trap->trace >= 0) {
 		LOG_MOD_DEBUG(2, "trap", "trace on\n");
-		xroar_set_trace(1);
+		xroar_set_trace(1, trap->trace);
 	}
 	if (trap->no_trace > 0) {
 		LOG_MOD_DEBUG(2, "trap", "trace off\n");
-		xroar_set_trace(0);
+		xroar_set_trace(0, 0);
 	}
 
 	if (range) {
@@ -2973,7 +3069,7 @@ static void handle_trap(void *sptr) {
 			// Unlimited - don't remove breakpoint
 			return;
 		}
-		while (range && trap->counter > range->last) {
+		while (range && trap->counter >= range->last) {
 			// Done with range - remove from list
 			trap->count = slist_remove(trap->count, range);
 			free(range);
@@ -3011,6 +3107,11 @@ static void set_trap(const char *cond) {
 		if (private_cfg.debug.trap_def.trace >= 0) {
 			cur_trap_def->trace = private_cfg.debug.trap_def.trace;
 			private_cfg.debug.trap_def.trace = -1;
+			if (!cur_trap_def->count) {
+				struct trap_count_range *range = xmalloc(sizeof(*range));
+				*range = (struct trap_count_range){ .first = 1, .last = -1UL };
+				cur_trap_def->count = slist_append(cur_trap_def->count, range);
+			}
 		}
 		if (private_cfg.debug.trap_def.no_trace >= 0) {
 			cur_trap_def->no_trace = private_cfg.debug.trap_def.no_trace;
@@ -3043,20 +3144,20 @@ static void set_trap_count(const char *count) {
 
 static void set_snap_motoroff(const char *arg) {
 	set_trap("tape-motor-off");
-	xconfig_set_option(xroar_options, "trap-range", "1-");
-	xconfig_set_option(xroar_options, "trap-snap", arg);
+	xconfig_set_option(&xroar_option_set, "trap-range", "1-");
+	xconfig_set_option(&xroar_option_set, "trap-snap", arg);
 	set_trap(NULL);
 }
 
 static void set_timeout(const char *arg) {
 	set_trap("immediate");
-	xconfig_set_option(xroar_options, "trap-timeout", arg);
+	xconfig_set_option(&xroar_option_set, "trap-timeout", arg);
 	set_trap(NULL);
 }
 
 static void set_timeout_motoroff(const char *arg) {
 	set_trap("tape-motor-off");
-	xconfig_set_option(xroar_options, "trap-timeout", arg);
+	xconfig_set_option(&xroar_option_set, "trap-timeout", arg);
 	set_trap(NULL);
 }
 
@@ -3078,11 +3179,6 @@ static struct xconfig_enum ao_format_list[] = {
 };
 
 /* Configuration directives */
-
-static union {
-	_Bool v_bool;
-	int v_int;
-} dummy_value;
 
 static struct xconfig_option const xroar_options[] = {
 	/* Machines: */
@@ -3117,7 +3213,7 @@ static struct xconfig_option const xroar_options[] = {
 	{ XC_ALIAS_NOARG("noaltbas", "no-altbas"), .deprecated = 1 },
 
 	/* Cartridges: */
-	{ XC_CALL_STRING("cart", &set_cart) },
+	{ XC_CALL_STRING("cart", &set_cart), .defined = &private_cfg.cart_dfn },
 	{ XC_SET_STRING("cart-desc", &private_cfg.cart.description) },
 	{ XC_SET_PART("cart-type", &private_cfg.cart.type, "cart") },
 	{ XC_SET_STRING_NE("cart-rom", &private_cfg.cart.rom), .defined = &private_cfg.cart.rom_dfn },
@@ -3159,7 +3255,7 @@ static struct xconfig_option const xroar_options[] = {
 	{ XC_SET_INT("tape-rewrite-leader", &xroar.cfg.tape.rewrite_leader) },
 	{ XC_SET_INT("tape-ao-rate", &xroar.cfg.tape.ao_rate) },
 	/* Backwards-compatibility: */
-	{ XC_SET_INT1("tape-pad", &dummy_value.v_int), .deprecated = 1 },
+	{ XC_SET_NONE("tape-pad"), .deprecated = 1 },
 
 	/* Floppy disks: */
 	{ XC_SET_BOOL("disk-write-back", &xroar.cfg.disk.write_back) },
@@ -3195,6 +3291,7 @@ static struct xconfig_option const xroar_options[] = {
 	{ XC_SET_INT("vo-contrast", &private_cfg.vo.contrast) },
 	{ XC_SET_INT("vo-colour", &private_cfg.vo.saturation) },
 	{ XC_SET_INT("vo-hue", &private_cfg.vo.hue) },
+	{ XC_SET_BOOL("vo-monochrome", &private_cfg.vo.monochrome) },
 	{ XC_SET_BOOL("vo-colour-killer", &private_cfg.vo.colour_killer) },
 	/* Deliberately undocumented: */
 	{ XC_SET_STRING("vo", &xroar_ui_cfg.vo), .deprecated = 1 },
@@ -3216,7 +3313,7 @@ static struct xconfig_option const xroar_options[] = {
 	{ XC_SET_INT("volume", &private_cfg.ao.volume) },
 	/* Backwards-compatibility: */
 	{ XC_SET_INT("ao-buffer-samples", &xroar.cfg.ao.buffer_nframes), .deprecated = 1 },
-	{ XC_SET_BOOL("fast-sound", &dummy_value.v_bool), .deprecated = 1 },
+	{ XC_SET_NONE("fast-sound"), .deprecated = 1 },
 
 	/* Keyboard: */
 	{ XC_SET_ENUM("kbd-layout", &private_cfg.kbd.layout, hkbd_layout_list) },
@@ -3254,6 +3351,7 @@ static struct xconfig_option const xroar_options[] = {
 	{ XC_SET_BOOL("gdb", &xroar.cfg.debug.gdb) },
 	{ XC_SET_STRING("gdb-ip", &xroar.cfg.debug.gdb_ip) },
 	{ XC_SET_STRING("gdb-port", &xroar.cfg.debug.gdb_port) },
+	{ XC_SET_BOOL("gdb-pseudo-regs", &xroar.cfg.debug.gdb_pseudo_regs) },
 	{ XC_SET_BOOL("trace", &logging.trace_cpu) },
 	{ XC_SET_BOOL("trace-timing", &logging.trace_cpu_timing) },
 #ifdef WANT_TRAPS
@@ -3261,7 +3359,8 @@ static struct xconfig_option const xroar_options[] = {
 	{ XC_CALL_STRING("trap-range", &set_trap_count) },
 	{ XC_SET_STRING("trap-snap", &private_cfg.debug.trap_def.snap) },
 	{ XC_SET_STRING("trap-timeout", &private_cfg.debug.trap_def.timeout) },
-	{ XC_SET_INT1("trap-trace", &private_cfg.debug.trap_def.trace) },
+	{ XC_SET_INT0("trap-trace", &private_cfg.debug.trap_def.trace) },
+	{ XC_SET_INT("trap-trace-n", &private_cfg.debug.trap_def.trace) },
 	{ XC_SET_INT1("trap-no-trace", &private_cfg.debug.trap_def.no_trace) },
 	// All now handled with traps:
 	{ XC_CALL_STRING("snap-motoroff", &set_snap_motoroff) },
@@ -3285,7 +3384,11 @@ static struct xconfig_option const xroar_options[] = {
 	{ XC_CALL_NONE("version", &versiontext) },
 	{ XC_CALL_NONE("V", &versiontext) },
 #endif
-	{ XC_OPT_END() }
+};
+
+static const struct xconfig_set xroar_option_set = {
+	ARRAY_N_ELEMENTS(xroar_options),
+	xroar_options
 };
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -3300,14 +3403,16 @@ static void helptext(void) {
 "Usage: xroar [STARTUP-OPTION]... [OPTION]...\n"
 "XRoar emulates the Dragon 32/64; Tandy Colour Computers 1, 2 and 3;\n"
 "the Tandy MC-10; and some other similar machines or clones.\n"
+"\n"
 
-"\n Startup options:\n"
+" Startup options:\n"
 #ifdef WINDOWS32
 "  -C              allocate a console window\n"
 #endif
 "  -c CONFFILE     specify a configuration file\n"
+"\n"
 
-"\n Machines:\n"
+" Machines:\n"
 "  -default-machine NAME   default machine on startup\n"
 "  -machine NAME           create or modify named machine profile\n"
 "                          (-machine help for list)\n"
@@ -3330,8 +3435,9 @@ static void helptext(void) {
 "    -ram KBYTES             amount of RAM in K\n"
 "    -ram-init METHOD        RAM start pattern (-ram-init help for list)\n"
 "    -machine-cart NAME      default cartridge for selected machine\n"
+"\n"
 
-"\n Cartridges:\n"
+" Cartridges:\n"
 "  -cart NAME              create or modify named cartridge profile\n"
 "                          (-cart help for list)\n"
 "    -cart-desc TEXT         cartridge description\n"
@@ -3343,13 +3449,15 @@ static void helptext(void) {
 "    -mpi-slot N             (MPI) initially select slot (0-3)\n"
 "    -mpi-load-cart [N=]NAME\n"
 "                            (MPI) insert cartridge into next or numbered slot\n"
+"\n"
 
-"\n Becker port:\n"
+" Becker port:\n"
 "  -becker               prefer becker-enabled DOS (when picked automatically)\n"
 "  -becker-ip ADDRESS    address or hostname of DriveWire server [" BECKER_IP_DEFAULT "]\n"
 "  -becker-port PORT     port of DriveWire server [" BECKER_PORT_DEFAULT "]\n"
+"\n"
 
-"\n Cassettes:\n"
+" Cassettes:\n"
 "  -load-tape FILE           attach FILE as tape image for reading\n"
 "  -tape-write FILE          open FILE for tape writing\n"
 "  -tape-pan PANNING         pan stereo input (0.0 = left, 1.0 = right) [0.5]\n"
@@ -3360,26 +3468,30 @@ static void helptext(void) {
 "  -tape-rewrite-gap-ms MS   gap length during tape rewriting (1-5000ms) [500]\n"
 "  -tape-rewrite-leader B    rewrite leader length in bytes (1-2048) [256]\n"
 "  -tape-ao-rate HZ          set tape writing frame rate\n"
+"\n"
 
-"\n Floppy disks:\n"
+" Floppy disks:\n"
 "  -load-fdX FILE        insert disk image FILE into floppy drive X (0-3)\n"
 "  -no-disk-write-back   don't default to enabling write-back for disk images\n"
 "  -no-disk-auto-os9     don't try to detect headerless OS-9 JVC disk images\n"
 "  -no-disk-auto-sd      don't assume single density for 10 sec/track disks\n"
+"\n"
 
-"\n Hard disks:\n"
+" Hard disks:\n"
 "  -load-hdX FILE        use hard disk image FILE as drive X (0-1, e.g. for ide)\n"
-"  -load-sd FILE         use SD card image FILE (e.g. for mooh, nx32))\n"
+"  -load-sd FILE         use SD card image FILE (e.g. for mooh, nx32)\n"
+"\n"
 
-"\n Keyboard:\n"
+" Keyboard:\n"
 "  -kbd-layout LAYOUT      host keyboard layout (-kbd-layout help for list)\n"
 "  -kbd-lang LANG          host keyboard language (-kbd-lang help for list)\n"
 "  -kbd-bind HK=[pre:]DK   map host key to emulated key (pre = no translate)\n"
 "  -kbd-translate          enable keyboard translation\n"
 "  -type STRING            intercept ROM calls to type STRING into BASIC\n"
 "  -load-text FILE         type FILE into BASIC\n"
+"\n"
 
-"\n Joysticks:\n"
+" Joysticks:\n"
 "  -joy-db-file FILE     load gamepad mappings from file\n"
 "  -joy NAME             configure named joystick profile (-joy help for list)\n"
 "    -joy-desc TEXT        joystick description\n"
@@ -3388,35 +3500,40 @@ static void helptext(void) {
 "  -joy-right NAME       map right joystick\n"
 "  -joy-left NAME        map left joystick\n"
 "  -joy-virtual NAME     specify the 'virtual' joystick to cycle [kjoy0]\n"
+"\n"
 
-"\n Printers:\n"
+" Printers:\n"
 "  -lp-file FILE         append Dragon printer output to FILE\n"
 #ifdef HAVE_POPEN
 "  -lp-pipe COMMAND      pipe Dragon printer output to COMMAND\n"
 #endif
+"\n"
 
-"\n Files:\n"
+" Files:\n"
 "  -load FILE            load or attach FILE\n"
 "  -run FILE             load or attach FILE and attempt autorun\n"
 "  -load-fdX FILE        insert disk image FILE into floppy drive X (0-3)\n"
 "  -load-hdX FILE        use hard disk image FILE as drive X (0-1, e.g. for ide)\n"
-"  -load-sd FILE         use SD card image FILE (e.g. for mooh, nx32))\n"
+"  -load-sd FILE         use SD card image FILE (e.g. for mooh, nx32)\n"
 "  -load-tape FILE       attach FILE as tape image for reading\n"
 "  -tape-write FILE      open FILE for tape writing\n"
 "  -load-text FILE       type FILE into BASIC\n"
+"\n"
 
-"\n Firmware ROM images:\n"
+" Firmware ROM images:\n"
 "  -rompath PATH         ROM search path (colon-separated list)\n"
 "  -romlist NAME=LIST    define a ROM list\n"
 "  -romlist-print        print defined ROM lists\n"
 "  -crclist NAME=LIST    define a ROM CRC list\n"
 "  -crclist-print        print defined ROM CRC lists\n"
 "  -force-crc-match      force per-architecture CRC matches\n"
+"\n"
 
-"\n User interface:\n"
+" User interface:\n"
 "  -ui MODULE            user-interface module (-ui help for list)\n"
+"\n"
 
-"\n Video:\n"
+" Video:\n"
 "  -fs                   start emulator full-screen if possible\n"
 "  -fskip FRAMES         frameskip (default: 0)\n"
 "  -ccr RENDERER         cross-colour renderer (-ccr help for list)\n"
@@ -3431,9 +3548,11 @@ static void helptext(void) {
 "  -vo-contrast N        set TV contrast (0-100) [50]\n"
 "  -vo-colour N          set TV colour saturation (0-100) [50]\n"
 "  -vo-hue N             set TV hue control (-179 to +180) [0]\n"
+"  -vo-monochrome        use a black-and-white display (disabled by default)\n"
 "  -vo-colour-killer     enable colour killer (disabled by default)\n"
+"\n"
 
-"\n Audio:\n"
+" Audio:\n"
 "  -ao MODULE            audio module (-ao help for list)\n"
 "  -ao-device STRING     device to use for audio module\n"
 "  -ao-format FMT        set audio sample format (-ao-format help for list)\n"
@@ -3446,12 +3565,14 @@ static void helptext(void) {
 "  -ao-buffer-frames N   set total audio buffer size in samples (if supported)\n"
 "  -ao-gain DB           audio gain in dB relative to 0 dBFS [-3.0]\n"
 "  -ao-volume VOLUME     older way to specify audio volume, linear (0-100)\n"
+"\n"
 
-"\n Debugging:\n"
+" Debugging:\n"
 #ifdef WANT_GDB_TARGET
 "  -gdb                  enable GDB target\n"
 "  -gdb-ip ADDRESS       address of interface for GDB target [" GDB_IP_DEFAULT "]\n"
 "  -gdb-port PORT        port for GDB target to listen on [" GDB_PORT_DEFAULT "]\n"
+"  -gdb-pseudo-regs      enable pseudo-registers (e.g. SAM, PIA) for GDB\n"
 #endif
 "  -no-ratelimit         run cpu as fast as possible\n"
 #ifdef TRACE
@@ -3472,13 +3593,15 @@ static void helptext(void) {
 "    -trap-snap FILE     write snapshot at trap\n"
 "    -trap-timeout N     quit emulator N seconds after trap\n"
 "    -trap-trace         start trace mode at trap\n"
+"    -trap-trace-n N     start trace mode at trap for N instructions\n"
 "    -trap-no-trace      stop trace mode at trap\n"
 "  -timeout N            run for N seconds then quit\n"
 "  -timeout-motoroff N   quit N seconds after tape motor switches off\n"
 "  -snap-motoroff FILE   write a snapshot each time tape motor switches off\n"
 #endif
+"\n"
 
-"\n Other options:\n"
+" Other options:\n"
 "  -config-print       print configuration to standard out\n"
 "  -config-print-all   print configuration to standard out, including defaults\n"
 #ifdef AUTOSAVE_PREFIX
@@ -3486,24 +3609,35 @@ static void helptext(void) {
 #endif
 "  -h, --help          display this help and exit\n"
 "  -V, --version       output version information and exit\n"
+"\n"
 
-"\nWhen configuring a Multi-Pak Interface (MPI), only the last configured DOS\n"
+"Boolean options (those that take no argument) are generally of the form\n"
+"-OPTION, or -no-OPTION to invert their meaning.  e.g., -no-cart-autorun or\n"
+"-vo-scale-60hz.\n"
+"\n"
+
+"When configuring a Multi-Pak Interface (MPI), only the last configured DOS\n"
 "cartridge will end up connected to the virtual drives.\n"
+"\n"
 
-"\nJoystick SPECs are of the form [MODULE:][ARG[,ARG]...], from:\n"
+"Joystick SPECs are of the form [MODULE:][ARG[,ARG]...], from:\n"
+"\n"
 
-"\nMODULE          Axis ARGs                       Button ARGs\n"
+"MODULE          Axis ARGs                       Button ARGs\n"
 "physical        joystick-index,[-]axis-index    joystick-index,button-index\n"
 "keyboard        key-name0,key-name1             key-name\n"
 "mouse           screen-offset0,screen-offset1   button-number\n"
+"\n"
 
-"\nFor physical joysticks a '-' before the axis index inverts the axis.  AXIS 0 is\n"
+"For physical joysticks a '-' before the axis index inverts the axis.  AXIS 0 is\n"
 "the X-axis, and AXIS 1 the Y-axis.  BTN 0 is the only one used so far, but in\n"
 "the future BTN 1 will be the second button on certain CoCo joysticks.\n"
+"\n"
 
-"\nTrap CONDITIONs can be one of the following:\n"
+"Trap CONDITIONs can be one of the following:\n"
+"\n"
 
-"\n  immediate (or '-')    trigger immediately\n"
+"  immediate (or '-')    trigger immediately\n"
 "  pc=ADDR               trigger at CPU Program Counter value\n"
 "  read=A[-B]            trigger on read from address range\n"
 "  write=A[-B]           trigger on write to address range\n"
@@ -3517,9 +3651,9 @@ static void helptext(void) {
 
 static void versiontext(void) {
 #ifdef LOGGING
-	printf("%s", PACKAGE_TEXT);
+	printf("%s\n", PACKAGE_TEXT);
 	puts(
-"\nCopyright (C) " PACKAGE_YEAR " Ciaran Anscomb\n"
+"Copyright (C) " PACKAGE_YEAR " Ciaran Anscomb\n"
 "License: GNU GPL version 3 or later <https://www.gnu.org/licenses/gpl-3.0.html>.\n"
 "This is free software: you are free to change and redistribute it.\n"
 "There is NO WARRANTY, to the extent permitted by law."
@@ -3544,7 +3678,7 @@ static void versiontext(void) {
  */
 
 #ifndef HAVE_WASM
-static void config_print_all(FILE *f, _Bool all) {
+static void config_print_all(FILE *f, bool all) {
 	fputs("# Machines\n\n", f);
 	xroar_cfg_print_string(f, all, "default-machine", private_cfg.default_machine, NULL);
 	fputs("\n", f);
@@ -3606,13 +3740,14 @@ static void config_print_all(FILE *f, _Bool all) {
 	xroar_cfg_print_bool(f, all, "vo-vsync", private_cfg.vo.vsync, 0);
 	xroar_cfg_print_enum(f, all, "vo-pixel-fmt", xroar_ui_cfg.vo_cfg.pixel_fmt, ANY_AUTO, vo_pixel_fmt_list);
 	xroar_cfg_print_string(f, all, "geometry", xroar_ui_cfg.vo_cfg.geometry, NULL);
-	xroar_cfg_print_enum(f, all, "vo-picture", private_cfg.vo.picture, 0, vo_viewport_list);
+	xroar_cfg_print_enum(f, all, "vo-picture", private_cfg.vo.picture, UI_AUTO, vo_viewport_list);
 	xroar_cfg_print_bool(f, all, "vo-scale-60hz", private_cfg.vo.ntsc_scaling, 1);
 	xroar_cfg_print_bool(f, all, "invert-text", private_cfg.vo.vdg_inverted_text, 0);
 	xroar_cfg_print_int(f, all, "vo-brightness", private_cfg.vo.brightness, 50);
 	xroar_cfg_print_int(f, all, "vo-contrast", private_cfg.vo.contrast, 50);
 	xroar_cfg_print_int(f, all, "vo-colour", private_cfg.vo.saturation, 50);
 	xroar_cfg_print_int(f, all, "vo-hue", private_cfg.vo.hue, 0);
+	xroar_cfg_print_bool(f, all, "vo-monochrome", private_cfg.vo.monochrome, 0);
 	xroar_cfg_print_bool(f, all, "vo-colour-killer", private_cfg.vo.colour_killer, 0);
 	fputs("\n", f);
 
@@ -3635,11 +3770,7 @@ static void config_print_all(FILE *f, _Bool all) {
 	xroar_cfg_print_enum(f, all, "kbd-layout", private_cfg.kbd.layout, hk_layout_auto, hkbd_layout_list);
 	xroar_cfg_print_enum(f, all, "kbd-lang", private_cfg.kbd.lang, hk_lang_auto, hkbd_lang_list);
 	xroar_cfg_print_bool(f, all, "kbd-translate", private_cfg.kbd.translate, 0);
-	for (struct slist *l = private_cfg.kbd.type_list; l; l = l->next) {
-		sds s = sdsx_quote(l->data);
-		fprintf(f, "type %s\n", s);
-		sdsfree(s);
-	}
+	// Not emitting "type" (startup-only, assumed command-line only)
 	fputs("\n", f);
 
 	fputs("# Joysticks\n", f);
@@ -3658,8 +3789,8 @@ static void config_print_all(FILE *f, _Bool all) {
 	xroar_cfg_print_bool(f, all, "gdb", xroar.cfg.debug.gdb, 0);
 	xroar_cfg_print_string(f, all, "gdb-ip", xroar.cfg.debug.gdb_ip, GDB_IP_DEFAULT);
 	xroar_cfg_print_string(f, all, "gdb-port", xroar.cfg.debug.gdb_port, GDB_PORT_DEFAULT);
+	// Not emitting "trace" (startup-only, assumed command-line only)
 	xroar_cfg_print_bool(f, all, "ratelimit", private_cfg.debug.ratelimit, 1);
-	xroar_cfg_print_bool(f, all, "trace", logging.trace_cpu, 0);
 	xroar_cfg_print_bool(f, all, "trace-timing", logging.trace_cpu_timing, 0);
 	xroar_cfg_print_flags(f, all, "debug-fdc", logging.debug_fdc);
 	xroar_cfg_print_flags(f, all, "debug-file", logging.debug_file);
@@ -3691,7 +3822,7 @@ void xroar_cfg_print_indent(FILE *f) {
 	}
 }
 
-void xroar_cfg_print_bool(FILE *f, _Bool all, char const *opt, int value, int normal) {
+void xroar_cfg_print_bool(FILE *f, bool all, char const *opt, int value, int normal) {
 	if (!all && value == normal)
 		return;
 	xroar_cfg_print_indent(f);
@@ -3704,14 +3835,14 @@ void xroar_cfg_print_bool(FILE *f, _Bool all, char const *opt, int value, int no
 	fprintf(f, "# %s undefined\n", opt);
 }
 
-void xroar_cfg_print_int(FILE *f, _Bool all, char const *opt, int value, int normal) {
+void xroar_cfg_print_int(FILE *f, bool all, char const *opt, int value, int normal) {
 	if (!all && value == normal)
 		return;
 	xroar_cfg_print_indent(f);
 	fprintf(f, "%s %d\n", opt, value);
 }
 
-void xroar_cfg_print_int_nz(FILE *f, _Bool all, char const *opt, int value) {
+void xroar_cfg_print_int_nz(FILE *f, bool all, char const *opt, int value) {
 	if (!all && value == 0)
 		return;
 	xroar_cfg_print_indent(f);
@@ -3722,21 +3853,21 @@ void xroar_cfg_print_int_nz(FILE *f, _Bool all, char const *opt, int value) {
 	fprintf(f, "# %s undefined\n", opt);
 }
 
-void xroar_cfg_print_double(FILE *f, _Bool all, char const *opt, double value, double normal) {
+void xroar_cfg_print_double(FILE *f, bool all, char const *opt, double value, double normal) {
 	if (!all && value == normal)
 		return;
 	xroar_cfg_print_indent(f);
 	fprintf(f, "%s %.4f\n", opt, value);
 }
 
-void xroar_cfg_print_flags(FILE *f, _Bool all, char const *opt, unsigned value) {
+void xroar_cfg_print_flags(FILE *f, bool all, char const *opt, unsigned value) {
 	if (!all && value == 0)
 		return;
 	xroar_cfg_print_indent(f);
 	fprintf(f, "%s 0x%x\n", opt, value);
 }
 
-void xroar_cfg_print_string(FILE *f, _Bool all, char const *opt, char const *value, char const *normal) {
+void xroar_cfg_print_string(FILE *f, bool all, char const *opt, char const *value, char const *normal) {
 	if (!all && !value)
 		return;
 	xroar_cfg_print_indent(f);
@@ -3750,7 +3881,7 @@ void xroar_cfg_print_string(FILE *f, _Bool all, char const *opt, char const *val
 	fprintf(f, "# %s undefined\n", opt);
 }
 
-void xroar_cfg_print_enum(FILE *f, _Bool all, char const *opt, int value, int normal, struct xconfig_enum const *e) {
+void xroar_cfg_print_enum(FILE *f, bool all, char const *opt, int value, int normal, struct xconfig_enum const *e) {
 	if (!all && value == normal)
 		return;
 	xroar_cfg_print_indent(f);
@@ -3763,7 +3894,7 @@ void xroar_cfg_print_enum(FILE *f, _Bool all, char const *opt, int value, int no
 	fprintf(f, "# %s undefined\n", opt);
 }
 
-void xroar_cfg_print_string_list(FILE *f, _Bool all, char const *opt, struct slist *l) {
+void xroar_cfg_print_string_list(FILE *f, bool all, char const *opt, struct slist *l) {
 	if (!all  && !l)
 		return;
 	xroar_cfg_print_indent(f);

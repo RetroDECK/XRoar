@@ -92,7 +92,13 @@ build_triplet = @build@
 host_triplet = @host@
 bin_PROGRAMS = xroar$(EXEEXT)
 @MACHINE_ARCH_DRAGON_TRUE@am__append_1 = \
-@MACHINE_ARCH_DRAGON_TRUE@	dragon.c
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/coco.c dragon/coco.h \
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/immunity.c dragon/immunity.h \
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/deluxecoco.c \
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/dragon.c dragon/dragon.h \
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/dragon32.c \
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/dragon64.c \
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/dragonpro.c
 
 @MACHINE_ARCH_COCO3_TRUE@am__append_2 = \
 @MACHINE_ARCH_COCO3_TRUE@	coco3.c
@@ -129,7 +135,6 @@ bin_PROGRAMS = xroar$(EXEEXT)
 @CART_ARCH_DRAGON_TRUE@	gmc.c \
 @CART_ARCH_DRAGON_TRUE@	ide.c ide.h \
 @CART_ARCH_DRAGON_TRUE@	idecart.c idecart.h \
-@CART_ARCH_DRAGON_TRUE@	ikon.c \
 @CART_ARCH_DRAGON_TRUE@	mooh.c \
 @CART_ARCH_DRAGON_TRUE@	mpi.c \
 @CART_ARCH_DRAGON_TRUE@	nx32.c \
@@ -140,50 +145,53 @@ bin_PROGRAMS = xroar$(EXEEXT)
 @CART_ARCH_DRAGON_TRUE@	spi_sdcard.c \
 @CART_ARCH_DRAGON_TRUE@	wd279x.c wd279x.h
 
-@CART_ARCH_MC10_TRUE@am__append_11 = \
+@CART_ARCH_DRAGON_TRUE@@EXPERIMENTAL_TRUE@am__append_11 = \
+@CART_ARCH_DRAGON_TRUE@@EXPERIMENTAL_TRUE@	ikon.c
+
+@CART_ARCH_MC10_TRUE@am__append_12 = \
 @CART_ARCH_MC10_TRUE@	mcx128.c
 
 
 # ROM paths
-@WASM_TRUE@am__append_12 = -DROMPATH=\".\" -DCONFPATH=\".\"
-@MINGW_TRUE@@WASM_FALSE@am__append_13 = -DAUTOSAVE_PREFIX=\"%LOCALAPPDATA%\\\\XRoar\" \
+@WASM_TRUE@am__append_13 = -DROMPATH=\".\" -DCONFPATH=\".\"
+@MINGW_TRUE@@WASM_FALSE@am__append_14 = -DAUTOSAVE_PREFIX=\"%LOCALAPPDATA%\\\\XRoar\" \
 @MINGW_TRUE@@WASM_FALSE@	-DROMPATH=\":%LOCALAPPDATA%\\\\XRoar\\\\roms:%USERPROFILE%\\\\Documents\\\\XRoar\\\\roms:%USERPROFILE%\\\\AppData\\\\Roaming\\\\XRoar\\\\roms\" \
 @MINGW_TRUE@@WASM_FALSE@	-DCONFPATH=\":%LOCALAPPDATA%\\\\XRoar:%USERPROFILE%\\\\Documents\\\\XRoar:%USERPROFILE%\\\\AppData\\\\Roaming\\\\XRoar\"
-@MINGW_FALSE@@UI_COCOA_TRUE@@WASM_FALSE@am__append_14 = -DAUTOSAVE_PREFIX=\"~/Library/XRoar\" \
+@MINGW_FALSE@@UI_COCOA_TRUE@@WASM_FALSE@am__append_15 = -DAUTOSAVE_PREFIX=\"~/Library/XRoar\" \
 @MINGW_FALSE@@UI_COCOA_TRUE@@WASM_FALSE@	-DROMPATH=\"~/Library/XRoar/roms:~/.xroar/roms:$(datadir)/xroar/roms:\" \
 @MINGW_FALSE@@UI_COCOA_TRUE@@WASM_FALSE@	-DCONFPATH=\"~/Library/XRoar:~/.xroar:$(sysconfdir):$(datadir)/xroar\"
-@MINGW_FALSE@@UI_COCOA_TRUE@@WASM_FALSE@am__append_15 = -DAUTOSAVE_PREFIX=\"~/Library/XRoar\"
-@MINGW_FALSE@@UI_COCOA_FALSE@@WASM_FALSE@am__append_16 = -DAUTOSAVE_PREFIX=\"~/.xroar\" \
+@MINGW_FALSE@@UI_COCOA_TRUE@@WASM_FALSE@am__append_16 = -DAUTOSAVE_PREFIX=\"~/Library/XRoar\"
+@MINGW_FALSE@@UI_COCOA_FALSE@@WASM_FALSE@am__append_17 = -DAUTOSAVE_PREFIX=\"~/.xroar\" \
 @MINGW_FALSE@@UI_COCOA_FALSE@@WASM_FALSE@	-DROMPATH=\"~/.xroar/roms:$(datadir)/xroar/roms:\" \
 @MINGW_FALSE@@UI_COCOA_FALSE@@WASM_FALSE@	-DCONFPATH=\"~/.xroar:$(sysconfdir):$(datadir)/xroar\"
 
 # Common X11 support
-@X11_TRUE@am__append_17 = \
+@X11_TRUE@am__append_18 = \
 @X11_TRUE@	x11/hkbd_x11.c x11/hkbd_x11.h \
 @X11_TRUE@	x11/hkbd_x11_keycode_tables.h
 
-@X11_TRUE@am__append_18 = $(X11_CFLAGS)
-@X11_TRUE@am__append_19 = $(X11_LIBS)
+@X11_TRUE@am__append_19 = $(X11_CFLAGS)
+@X11_TRUE@am__append_20 = $(X11_LIBS)
 
 # WebAssembly support
-@WASM_TRUE@am__append_20 = $(WASM_CFLAGS)
-@WASM_TRUE@am__append_21 = $(WASM_LIBS)
-@WASM_TRUE@am__append_22 = \
+@WASM_TRUE@am__append_21 = $(WASM_CFLAGS)
+@WASM_TRUE@am__append_22 = $(WASM_LIBS)
+@WASM_TRUE@am__append_23 = \
 @WASM_TRUE@	wasm/wasm.c wasm/wasm.h \
 @WASM_TRUE@	wasm/js_wasm.c
 
 
 # Common OpenGL support
-@OPENGL_TRUE@am__append_23 = $(GL_CFLAGS)
-@OPENGL_TRUE@am__append_24 = $(GL_LIBS)
-@OPENGL_TRUE@am__append_25 = \
+@OPENGL_TRUE@am__append_24 = $(GL_CFLAGS)
+@OPENGL_TRUE@am__append_25 = $(GL_LIBS)
+@OPENGL_TRUE@am__append_26 = \
 @OPENGL_TRUE@	vo_opengl.c vo_opengl.h
 
 
 # GTK+ 3 user interface
-@GTK3_TRUE@am__append_26 = $(GTK3_CFLAGS)
-@GTK3_TRUE@am__append_27 = $(GTK3_LIBS)
-@GTK3_TRUE@am__append_28 = \
+@GTK3_TRUE@am__append_27 = $(GTK3_CFLAGS)
+@GTK3_TRUE@am__append_28 = $(GTK3_LIBS)
+@GTK3_TRUE@am__append_29 = \
 @GTK3_TRUE@	gtk3/about.c \
 @GTK3_TRUE@	gtk3/common.c gtk3/common.h \
 @GTK3_TRUE@	gtk3/dialog.c gtk3/dialog.h \
@@ -198,14 +206,14 @@ bin_PROGRAMS = xroar$(EXEEXT)
 @GTK3_TRUE@	gtk3/video_options.c gtk3/video_options.h \
 @GTK3_TRUE@	gtk3/vo_gtk3.c
 
-@GTK3_TRUE@am__append_29 = \
+@GTK3_TRUE@am__append_30 = \
 @GTK3_TRUE@	gtk3/gtk3.gresource.c
 
 
 # GTK+ 2.0 user interface
-@GTK2_TRUE@am__append_30 = $(GTK2_CFLAGS)
-@GTK2_TRUE@am__append_31 = $(GTK2_LIBS)
-@GTK2_TRUE@am__append_32 = \
+@GTK2_TRUE@am__append_31 = $(GTK2_CFLAGS)
+@GTK2_TRUE@am__append_32 = $(GTK2_LIBS)
+@GTK2_TRUE@am__append_33 = \
 @GTK2_TRUE@	gtk2/about.c \
 @GTK2_TRUE@	gtk2/common.c gtk2/common.h \
 @GTK2_TRUE@	gtk2/dialog.c gtk2/dialog.h \
@@ -219,19 +227,34 @@ bin_PROGRAMS = xroar$(EXEEXT)
 @GTK2_TRUE@	gtk2/ui_gtk2.c \
 @GTK2_TRUE@	gtk2/video_options.c gtk2/video_options.h
 
-@GTK2_TRUE@am__append_33 = \
+@GTK2_TRUE@am__append_34 = \
 @GTK2_TRUE@	gtk2/gtk2.gresource.c
 
-@GTK2_TRUE@@GTKGL_TRUE@am__append_34 = $(GTKGL_CFLAGS)
-@GTK2_TRUE@@GTKGL_TRUE@am__append_35 = $(GTKGL_LIBS)
-@GTK2_TRUE@@GTKGL_TRUE@am__append_36 = \
+@GTK2_TRUE@@GTKGL_TRUE@am__append_35 = $(GTKGL_CFLAGS)
+@GTK2_TRUE@@GTKGL_TRUE@am__append_36 = $(GTKGL_LIBS)
+@GTK2_TRUE@@GTKGL_TRUE@am__append_37 = \
 @GTK2_TRUE@@GTKGL_TRUE@	gtk2/vo_gtkgl.c
 
 
+# SDL3 user interface
+@UI_SDL3_TRUE@am__append_38 = $(SDL3_CFLAGS)
+@UI_SDL3_TRUE@am__append_39 = $(SDL3_LIBS)
+@UI_SDL3_TRUE@am__append_40 = \
+@UI_SDL3_TRUE@	sdl3/ao_sdl3.c \
+@UI_SDL3_TRUE@	sdl3/common.c sdl3/common.h \
+@UI_SDL3_TRUE@	sdl3/joystick_sdl3.c \
+@UI_SDL3_TRUE@	sdl3/keyboard_sdl3.c \
+@UI_SDL3_TRUE@	sdl3/ui_sdl3.c \
+@UI_SDL3_TRUE@	sdl3/vo_sdl3.c
+
+@UI_SDL3_TRUE@@X11_TRUE@am__append_41 = \
+@UI_SDL3_TRUE@@X11_TRUE@	sdl3/sdl_x11.c
+
+
 # SDL2 user interface
-@UI_SDL2_TRUE@am__append_37 = $(SDL_CFLAGS)
-@UI_SDL2_TRUE@am__append_38 = $(SDL_LIBS)
-@UI_SDL2_TRUE@am__append_39 = \
+@UI_SDL2_TRUE@am__append_42 = $(SDL_CFLAGS)
+@UI_SDL2_TRUE@am__append_43 = $(SDL_LIBS)
+@UI_SDL2_TRUE@am__append_44 = \
 @UI_SDL2_TRUE@	sdl2/ao_sdl2.c \
 @UI_SDL2_TRUE@	sdl2/common.c sdl2/common.h \
 @UI_SDL2_TRUE@	sdl2/joystick_sdl2.c \
@@ -239,86 +262,86 @@ bin_PROGRAMS = xroar$(EXEEXT)
 @UI_SDL2_TRUE@	sdl2/ui_sdl2.c \
 @UI_SDL2_TRUE@	sdl2/vo_sdl2.c
 
-@UI_SDL2_TRUE@@X11_TRUE@am__append_40 = \
+@UI_SDL2_TRUE@@X11_TRUE@am__append_45 = \
 @UI_SDL2_TRUE@@X11_TRUE@	sdl2/sdl_x11.c
 
 
 # Mac OS X special case SDL user interface
-@UI_COCOA_TRUE@@UI_SDL2_TRUE@am__append_41 = $(COCOA_CFLAGS)
-@UI_COCOA_TRUE@@UI_SDL2_TRUE@am__append_42 = $(COCOA_CFLAGS) $(SDL_CFLAGS)
-@UI_COCOA_TRUE@@UI_SDL2_TRUE@am__append_43 = $(COCOA_LIBS)
-@UI_COCOA_TRUE@@UI_SDL2_TRUE@am__append_44 = \
+@UI_COCOA_TRUE@@UI_SDL2_TRUE@am__append_46 = $(COCOA_CFLAGS)
+@UI_COCOA_TRUE@@UI_SDL2_TRUE@am__append_47 = $(COCOA_CFLAGS) $(SDL_CFLAGS)
+@UI_COCOA_TRUE@@UI_SDL2_TRUE@am__append_48 = $(COCOA_LIBS)
+@UI_COCOA_TRUE@@UI_SDL2_TRUE@am__append_49 = \
 @UI_COCOA_TRUE@@UI_SDL2_TRUE@	macosx/filereq_cocoa.m \
 @UI_COCOA_TRUE@@UI_SDL2_TRUE@	macosx/hkbd_darwin.c macosx/hkbd_darwin.h \
 @UI_COCOA_TRUE@@UI_SDL2_TRUE@	macosx/ui_macosx.m macosx/ui_macosx.h
 
 
 # ALSA audio
-@AO_ALSA_TRUE@am__append_45 = $(ALSA_CFLAGS)
-@AO_ALSA_TRUE@am__append_46 = $(ALSA_LIBS)
-@AO_ALSA_TRUE@am__append_47 = \
+@AO_ALSA_TRUE@am__append_50 = $(ALSA_CFLAGS)
+@AO_ALSA_TRUE@am__append_51 = $(ALSA_LIBS)
+@AO_ALSA_TRUE@am__append_52 = \
 @AO_ALSA_TRUE@	alsa/ao_alsa.c
 
 
 # OSS audio
-@AO_OSS_TRUE@am__append_48 = $(OSS_CFLAGS)
-@AO_OSS_TRUE@am__append_49 = $(OSS_LIBS)
-@AO_OSS_TRUE@am__append_50 = \
+@AO_OSS_TRUE@am__append_53 = $(OSS_CFLAGS)
+@AO_OSS_TRUE@am__append_54 = $(OSS_LIBS)
+@AO_OSS_TRUE@am__append_55 = \
 @AO_OSS_TRUE@	oss/ao_oss.c
 
 
 # PulseAudio
-@AO_PULSE_TRUE@am__append_51 = $(PULSE_CFLAGS)
-@AO_PULSE_TRUE@am__append_52 = $(PULSE_LIBS)
-@AO_PULSE_TRUE@am__append_53 = \
+@AO_PULSE_TRUE@am__append_56 = $(PULSE_CFLAGS)
+@AO_PULSE_TRUE@am__append_57 = $(PULSE_LIBS)
+@AO_PULSE_TRUE@am__append_58 = \
 @AO_PULSE_TRUE@	pulseaudio/ao_pulse.c
 
 
 # Mac OS X CoreAudio
-@AO_COREAUDIO_TRUE@am__append_54 = $(COREAUDIO_CFLAGS)
-@AO_COREAUDIO_TRUE@am__append_55 = $(COREAUDIO_LIBS)
-@AO_COREAUDIO_TRUE@am__append_56 = \
+@AO_COREAUDIO_TRUE@am__append_59 = $(COREAUDIO_CFLAGS)
+@AO_COREAUDIO_TRUE@am__append_60 = $(COREAUDIO_LIBS)
+@AO_COREAUDIO_TRUE@am__append_61 = \
 @AO_COREAUDIO_TRUE@	macosx/ao_macosx.c
 
 
 # JACK audio driver
-@AO_JACK_TRUE@am__append_57 = $(JACK_CFLAGS)
-@AO_JACK_TRUE@am__append_58 = $(JACK_LIBS)
-@AO_JACK_TRUE@am__append_59 = \
+@AO_JACK_TRUE@am__append_62 = $(JACK_CFLAGS)
+@AO_JACK_TRUE@am__append_63 = $(JACK_LIBS)
+@AO_JACK_TRUE@am__append_64 = \
 @AO_JACK_TRUE@	jack/ao_jack.c
 
 
 # Null audio driver
-@AO_NULL_TRUE@am__append_60 = \
+@AO_NULL_TRUE@am__append_65 = \
 @AO_NULL_TRUE@	null/ao_null.c
 
 
 # libsndfile support
-@SNDFILE_TRUE@am__append_61 = $(SNDFILE_CFLAGS)
-@SNDFILE_TRUE@am__append_62 = $(SNDFILE_LIBS)
+@SNDFILE_TRUE@am__append_66 = $(SNDFILE_CFLAGS)
+@SNDFILE_TRUE@am__append_67 = $(SNDFILE_LIBS)
 
 # libpng support
-@PNG_TRUE@am__append_63 = $(PNG_CFLAGS)
-@PNG_TRUE@am__append_64 = $(PNG_LIBS)
-@ZLIB_TRUE@am__append_65 = $(ZLIB_CFLAGS)
-@ZLIB_TRUE@am__append_66 = $(ZLIB_LIBS)
+@PNG_TRUE@am__append_68 = $(PNG_CFLAGS)
+@PNG_TRUE@am__append_69 = $(PNG_LIBS)
+@ZLIB_TRUE@am__append_70 = $(ZLIB_CFLAGS)
+@ZLIB_TRUE@am__append_71 = $(ZLIB_LIBS)
 
 # Linux evdev joysticks
-@EVDEV_TRUE@am__append_67 = $(EVDEV_CFLAGS)
-@EVDEV_TRUE@am__append_68 = $(EVDEV_LIBS)
-@EVDEV_TRUE@am__append_69 = \
+@EVDEV_TRUE@am__append_72 = $(EVDEV_CFLAGS)
+@EVDEV_TRUE@am__append_73 = $(EVDEV_LIBS)
+@EVDEV_TRUE@am__append_74 = \
 @EVDEV_TRUE@	evdev/js_evdev.c
 
 
 # Linux joydev joysticks
-@JOYDEV_TRUE@am__append_70 = \
+@JOYDEV_TRUE@am__append_75 = \
 @JOYDEV_TRUE@	joydev/js_joydev.c
 
 
 # MinGW
-@MINGW_TRUE@am__append_71 = $(MINGW_CFLAGS)
-@MINGW_TRUE@am__append_72 = $(MINGW_LIBS)
-@MINGW_TRUE@am__append_73 = \
+@MINGW_TRUE@am__append_76 = $(MINGW_CFLAGS)
+@MINGW_TRUE@am__append_77 = $(MINGW_LIBS)
+@MINGW_TRUE@am__append_78 = \
 @MINGW_TRUE@	windows32/about.c \
 @MINGW_TRUE@	windows32/common_windows32.c windows32/common_windows32.h \
 @MINGW_TRUE@	windows32/dialog.c windows32/dialog.h \
@@ -335,18 +358,18 @@ bin_PROGRAMS = xroar$(EXEEXT)
 
 
 # Trace mode support
-@TRACE_TRUE@am__append_74 = \
+@TRACE_TRUE@am__append_79 = \
 @TRACE_TRUE@	mc6801/mc6801_trace.c mc6801/mc6801_trace.h \
 @TRACE_TRUE@	mc6809/mc6809_trace.c mc6809/mc6809_trace.h \
 @TRACE_TRUE@	mc6809/hd6309_trace.c mc6809/hd6309_trace.h
 
-@PTHREADS_TRUE@am__append_75 = $(PTHREADS_CFLAGS)
-@PTHREADS_TRUE@am__append_76 = $(PTHREADS_LIBS)
-@GDB_TRUE@@PTHREADS_TRUE@am__append_77 = \
+@PTHREADS_TRUE@am__append_80 = $(PTHREADS_CFLAGS)
+@PTHREADS_TRUE@am__append_81 = $(PTHREADS_LIBS)
+@GDB_TRUE@@PTHREADS_TRUE@am__append_82 = \
 @GDB_TRUE@@PTHREADS_TRUE@	gdb.c gdb.h
 
-@TRE_TRUE@am__append_78 = $(TRE_LIBS)
-@FILEREQ_CLI_TRUE@am__append_79 = \
+@TRE_TRUE@am__append_83 = $(TRE_LIBS)
+@FILEREQ_CLI_TRUE@am__append_84 = \
 @FILEREQ_CLI_TRUE@	filereq_cli.c
 
 subdir = src
@@ -371,29 +394,33 @@ am__xroar_SOURCES_DIST = ao.c ao.h auto_kbd.c auto_kbd.h ay891x.c \
 	ay891x.h becker.c becker.h blockdev.c blockdev.h breakpoint.c \
 	breakpoint.h cart.c cart.h clock.c clock.h colourspace.c \
 	colourspace.h crc16.c crc16.h crc32.c crc32.h crclist.c \
-	crclist.h debug_cpu.h dkbd.c dkbd.h events.c events.h filter.c \
-	filter.h fs.c fs.h hexs19.c hexs19.h hkbd.c hkbd.h \
+	crclist.h debug.c debug.h dkbd.c dkbd.h events.c events.h \
+	filter.c filter.h fs.c fs.h hexs19.c hexs19.h hkbd.c hkbd.h \
 	hkbd_joystick.c joystick.c joystick.h keyboard.c keyboard.h \
 	logging.c logging.h machine.c machine.h mc10_cart.c \
 	mc10_cart.h messenger.c messenger.h module.c module.h \
 	mos6551.c mos6551.h ntsc.c ntsc.h null/ui_null.c part.c part.h \
-	path.c path.h printer.c printer.h ram.c ram.h rombank.c \
-	rombank.h romlist.c romlist.h screenshot.c screenshot.h \
-	serialise.c serialise.h snapshot.c snapshot.h sndfile_compat.c \
-	sndfile_compat.h sound.c sound.h tape.c tape.h tape_cas.c \
-	tape_sndfile.c ui.c ui.h vdg_palette.c vdg_palette.h vdisk.c \
+	path.c path.h printer.c printer.h ram.c ram.h rom.c rom.h \
+	rombank.c rombank.h romlist.c romlist.h screenshot.c \
+	screenshot.h serialise.c serialise.h snapshot.c snapshot.h \
+	sndfile_compat.c sndfile_compat.h sound.c sound.h symtab.c \
+	symtab.h tape.c tape.h tape_cas.c tape_sndfile.c ui.c ui.h \
+	vdg_pal.c vdg_pal.h vdg_palette.c vdg_palette.h vdisk.c \
 	vdisk.h vdrive.c vdrive.h vo.c vo.h vo_render.c vo_render.h \
-	xconfig.c xconfig.h xroar.c xroar.h dragon.c coco3.c mc10.c \
-	mc6801/mc6801.c mc6801/mc6801.h mc6809/hd6309.c \
+	xconfig.c xconfig.h xroar.c xroar.h dragon/coco.c \
+	dragon/coco.h dragon/immunity.c dragon/immunity.h \
+	dragon/deluxecoco.c dragon/dragon.c dragon/dragon.h \
+	dragon/dragon32.c dragon/dragon64.c dragon/dragonpro.c coco3.c \
+	mc10.c mc6801/mc6801.c mc6801/mc6801.h mc6809/hd6309.c \
 	mc6809/hd6309.h mc6809/mc6809.c mc6809/mc6809.h mc6821.c \
 	mc6821.h mc6847/font-6847.c mc6847/font-6847.h \
 	mc6847/font-6847t1.c mc6847/font-6847t1.h mc6847/mc6847.c \
 	mc6847/mc6847.h mc6883.c mc6883.h samx8.c tcc1014/font-gime.c \
 	tcc1014/font-gime.h tcc1014/tcc1014.c tcc1014/tcc1014.h \
 	deltados.c dragondos.c gmc.c ide.c ide.h idecart.c idecart.h \
-	ikon.c mooh.c mpi.c nx32.c orch90.c rsdos.c sn76489.c \
-	sn76489.h spi65.c spi65.h spi_sdcard.c wd279x.c wd279x.h \
-	mcx128.c main_unix.c x11/hkbd_x11.c x11/hkbd_x11.h \
+	mooh.c mpi.c nx32.c orch90.c rsdos.c sn76489.c sn76489.h \
+	spi65.c spi65.h spi_sdcard.c wd279x.c wd279x.h ikon.c mcx128.c \
+	main_unix.c x11/hkbd_x11.c x11/hkbd_x11.h \
 	x11/hkbd_x11_keycode_tables.h wasm/wasm.c wasm/wasm.h \
 	wasm/js_wasm.c vo_opengl.c vo_opengl.h gtk3/about.c \
 	gtk3/common.c gtk3/common.h gtk3/dialog.c gtk3/dialog.h \
@@ -409,16 +436,19 @@ am__xroar_SOURCES_DIST = ao.c ao.h auto_kbd.c auto_kbd.h ay891x.c \
 	gtk2/gtk2.gresource.c gtk2/joystick_gtk2.c \
 	gtk2/printercontrol.c gtk2/printercontrol.h gtk2/tapecontrol.c \
 	gtk2/tapecontrol.h gtk2/ui_gtk2.c gtk2/video_options.c \
-	gtk2/video_options.h gtk2/vo_gtkgl.c sdl2/ao_sdl2.c \
-	sdl2/common.c sdl2/common.h sdl2/joystick_sdl2.c \
-	sdl2/keyboard_sdl2.c sdl2/ui_sdl2.c sdl2/vo_sdl2.c \
-	sdl2/sdl_x11.c macosx/filereq_cocoa.m macosx/hkbd_darwin.c \
-	macosx/hkbd_darwin.h macosx/ui_macosx.m macosx/ui_macosx.h \
-	alsa/ao_alsa.c oss/ao_oss.c pulseaudio/ao_pulse.c \
-	macosx/ao_macosx.c jack/ao_jack.c null/ao_null.c \
-	evdev/js_evdev.c joydev/js_joydev.c windows32/about.c \
-	windows32/common_windows32.c windows32/common_windows32.h \
-	windows32/dialog.c windows32/dialog.h windows32/drivecontrol.c \
+	gtk2/video_options.h gtk2/vo_gtkgl.c sdl3/ao_sdl3.c \
+	sdl3/common.c sdl3/common.h sdl3/joystick_sdl3.c \
+	sdl3/keyboard_sdl3.c sdl3/ui_sdl3.c sdl3/vo_sdl3.c \
+	sdl3/sdl_x11.c sdl2/ao_sdl2.c sdl2/common.c sdl2/common.h \
+	sdl2/joystick_sdl2.c sdl2/keyboard_sdl2.c sdl2/ui_sdl2.c \
+	sdl2/vo_sdl2.c sdl2/sdl_x11.c macosx/filereq_cocoa.m \
+	macosx/hkbd_darwin.c macosx/hkbd_darwin.h macosx/ui_macosx.m \
+	macosx/ui_macosx.h alsa/ao_alsa.c oss/ao_oss.c \
+	pulseaudio/ao_pulse.c macosx/ao_macosx.c jack/ao_jack.c \
+	null/ao_null.c evdev/js_evdev.c joydev/js_joydev.c \
+	windows32/about.c windows32/common_windows32.c \
+	windows32/common_windows32.h windows32/dialog.c \
+	windows32/dialog.h windows32/drivecontrol.c \
 	windows32/drivecontrol.h windows32/filereq_windows32.c \
 	windows32/guicon.c windows32/guicon.h windows32/hkbd_windows.c \
 	windows32/hkbd_windows.h windows32/printercontrol.c \
@@ -431,7 +461,13 @@ am__xroar_SOURCES_DIST = ao.c ao.h auto_kbd.c auto_kbd.h ay891x.c \
 	mc6809/hd6309_trace.c mc6809/hd6309_trace.h gdb.c gdb.h \
 	filereq_cli.c
 am__dirstamp = $(am__leading_dot)dirstamp
-@MACHINE_ARCH_DRAGON_TRUE@am__objects_1 = xroar-dragon.$(OBJEXT)
+@MACHINE_ARCH_DRAGON_TRUE@am__objects_1 = dragon/xroar-coco.$(OBJEXT) \
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/xroar-immunity.$(OBJEXT) \
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/xroar-deluxecoco.$(OBJEXT) \
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/xroar-dragon.$(OBJEXT) \
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/xroar-dragon32.$(OBJEXT) \
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/xroar-dragon64.$(OBJEXT) \
+@MACHINE_ARCH_DRAGON_TRUE@	dragon/xroar-dragonpro.$(OBJEXT)
 @MACHINE_ARCH_COCO3_TRUE@am__objects_2 = xroar-coco3.$(OBJEXT)
 @MACHINE_ARCH_MC10_TRUE@am__objects_3 = xroar-mc10.$(OBJEXT)
 @PART_MC6801_TRUE@am__objects_4 = mc6801/xroar-mc6801.$(OBJEXT)
@@ -449,7 +485,6 @@ am__dirstamp = $(am__leading_dot)dirstamp
 @CART_ARCH_DRAGON_TRUE@	xroar-dragondos.$(OBJEXT) \
 @CART_ARCH_DRAGON_TRUE@	xroar-gmc.$(OBJEXT) xroar-ide.$(OBJEXT) \
 @CART_ARCH_DRAGON_TRUE@	xroar-idecart.$(OBJEXT) \
-@CART_ARCH_DRAGON_TRUE@	xroar-ikon.$(OBJEXT) \
 @CART_ARCH_DRAGON_TRUE@	xroar-mooh.$(OBJEXT) \
 @CART_ARCH_DRAGON_TRUE@	xroar-mpi.$(OBJEXT) \
 @CART_ARCH_DRAGON_TRUE@	xroar-nx32.$(OBJEXT) \
@@ -459,12 +494,13 @@ am__dirstamp = $(am__leading_dot)dirstamp
 @CART_ARCH_DRAGON_TRUE@	xroar-spi65.$(OBJEXT) \
 @CART_ARCH_DRAGON_TRUE@	xroar-spi_sdcard.$(OBJEXT) \
 @CART_ARCH_DRAGON_TRUE@	xroar-wd279x.$(OBJEXT)
-@CART_ARCH_MC10_TRUE@am__objects_11 = xroar-mcx128.$(OBJEXT)
-@X11_TRUE@am__objects_12 = x11/xroar-hkbd_x11.$(OBJEXT)
-@WASM_TRUE@am__objects_13 = wasm/xroar-wasm.$(OBJEXT) \
+@CART_ARCH_DRAGON_TRUE@@EXPERIMENTAL_TRUE@am__objects_11 = xroar-ikon.$(OBJEXT)
+@CART_ARCH_MC10_TRUE@am__objects_12 = xroar-mcx128.$(OBJEXT)
+@X11_TRUE@am__objects_13 = x11/xroar-hkbd_x11.$(OBJEXT)
+@WASM_TRUE@am__objects_14 = wasm/xroar-wasm.$(OBJEXT) \
 @WASM_TRUE@	wasm/xroar-js_wasm.$(OBJEXT)
-@OPENGL_TRUE@am__objects_14 = xroar-vo_opengl.$(OBJEXT)
-@GTK3_TRUE@am__objects_15 = gtk3/xroar-about.$(OBJEXT) \
+@OPENGL_TRUE@am__objects_15 = xroar-vo_opengl.$(OBJEXT)
+@GTK3_TRUE@am__objects_16 = gtk3/xroar-about.$(OBJEXT) \
 @GTK3_TRUE@	gtk3/xroar-common.$(OBJEXT) \
 @GTK3_TRUE@	gtk3/xroar-dialog.$(OBJEXT) \
 @GTK3_TRUE@	gtk3/xroar-drivecontrol.$(OBJEXT) \
@@ -477,7 +513,7 @@ am__dirstamp = $(am__leading_dot)dirstamp
 @GTK3_TRUE@	gtk3/xroar-ui_gtk3.$(OBJEXT) \
 @GTK3_TRUE@	gtk3/xroar-video_options.$(OBJEXT) \
 @GTK3_TRUE@	gtk3/xroar-vo_gtk3.$(OBJEXT)
-@GTK2_TRUE@am__objects_16 = gtk2/xroar-about.$(OBJEXT) \
+@GTK2_TRUE@am__objects_17 = gtk2/xroar-about.$(OBJEXT) \
 @GTK2_TRUE@	gtk2/xroar-common.$(OBJEXT) \
 @GTK2_TRUE@	gtk2/xroar-dialog.$(OBJEXT) \
 @GTK2_TRUE@	gtk2/xroar-drivecontrol.$(OBJEXT) \
@@ -489,26 +525,33 @@ am__dirstamp = $(am__leading_dot)dirstamp
 @GTK2_TRUE@	gtk2/xroar-tapecontrol.$(OBJEXT) \
 @GTK2_TRUE@	gtk2/xroar-ui_gtk2.$(OBJEXT) \
 @GTK2_TRUE@	gtk2/xroar-video_options.$(OBJEXT)
-@GTK2_TRUE@@GTKGL_TRUE@am__objects_17 = gtk2/xroar-vo_gtkgl.$(OBJEXT)
-@UI_SDL2_TRUE@am__objects_18 = sdl2/xroar-ao_sdl2.$(OBJEXT) \
+@GTK2_TRUE@@GTKGL_TRUE@am__objects_18 = gtk2/xroar-vo_gtkgl.$(OBJEXT)
+@UI_SDL3_TRUE@am__objects_19 = sdl3/xroar-ao_sdl3.$(OBJEXT) \
+@UI_SDL3_TRUE@	sdl3/xroar-common.$(OBJEXT) \
+@UI_SDL3_TRUE@	sdl3/xroar-joystick_sdl3.$(OBJEXT) \
+@UI_SDL3_TRUE@	sdl3/xroar-keyboard_sdl3.$(OBJEXT) \
+@UI_SDL3_TRUE@	sdl3/xroar-ui_sdl3.$(OBJEXT) \
+@UI_SDL3_TRUE@	sdl3/xroar-vo_sdl3.$(OBJEXT)
+@UI_SDL3_TRUE@@X11_TRUE@am__objects_20 = sdl3/xroar-sdl_x11.$(OBJEXT)
+@UI_SDL2_TRUE@am__objects_21 = sdl2/xroar-ao_sdl2.$(OBJEXT) \
 @UI_SDL2_TRUE@	sdl2/xroar-common.$(OBJEXT) \
 @UI_SDL2_TRUE@	sdl2/xroar-joystick_sdl2.$(OBJEXT) \
 @UI_SDL2_TRUE@	sdl2/xroar-keyboard_sdl2.$(OBJEXT) \
 @UI_SDL2_TRUE@	sdl2/xroar-ui_sdl2.$(OBJEXT) \
 @UI_SDL2_TRUE@	sdl2/xroar-vo_sdl2.$(OBJEXT)
-@UI_SDL2_TRUE@@X11_TRUE@am__objects_19 = sdl2/xroar-sdl_x11.$(OBJEXT)
-@UI_COCOA_TRUE@@UI_SDL2_TRUE@am__objects_20 = macosx/xroar-filereq_cocoa.$(OBJEXT) \
+@UI_SDL2_TRUE@@X11_TRUE@am__objects_22 = sdl2/xroar-sdl_x11.$(OBJEXT)
+@UI_COCOA_TRUE@@UI_SDL2_TRUE@am__objects_23 = macosx/xroar-filereq_cocoa.$(OBJEXT) \
 @UI_COCOA_TRUE@@UI_SDL2_TRUE@	macosx/xroar-hkbd_darwin.$(OBJEXT) \
 @UI_COCOA_TRUE@@UI_SDL2_TRUE@	macosx/xroar-ui_macosx.$(OBJEXT)
-@AO_ALSA_TRUE@am__objects_21 = alsa/xroar-ao_alsa.$(OBJEXT)
-@AO_OSS_TRUE@am__objects_22 = oss/xroar-ao_oss.$(OBJEXT)
-@AO_PULSE_TRUE@am__objects_23 = pulseaudio/xroar-ao_pulse.$(OBJEXT)
-@AO_COREAUDIO_TRUE@am__objects_24 = macosx/xroar-ao_macosx.$(OBJEXT)
-@AO_JACK_TRUE@am__objects_25 = jack/xroar-ao_jack.$(OBJEXT)
-@AO_NULL_TRUE@am__objects_26 = null/xroar-ao_null.$(OBJEXT)
-@EVDEV_TRUE@am__objects_27 = evdev/xroar-js_evdev.$(OBJEXT)
-@JOYDEV_TRUE@am__objects_28 = joydev/xroar-js_joydev.$(OBJEXT)
-@MINGW_TRUE@am__objects_29 = windows32/xroar-about.$(OBJEXT) \
+@AO_ALSA_TRUE@am__objects_24 = alsa/xroar-ao_alsa.$(OBJEXT)
+@AO_OSS_TRUE@am__objects_25 = oss/xroar-ao_oss.$(OBJEXT)
+@AO_PULSE_TRUE@am__objects_26 = pulseaudio/xroar-ao_pulse.$(OBJEXT)
+@AO_COREAUDIO_TRUE@am__objects_27 = macosx/xroar-ao_macosx.$(OBJEXT)
+@AO_JACK_TRUE@am__objects_28 = jack/xroar-ao_jack.$(OBJEXT)
+@AO_NULL_TRUE@am__objects_29 = null/xroar-ao_null.$(OBJEXT)
+@EVDEV_TRUE@am__objects_30 = evdev/xroar-js_evdev.$(OBJEXT)
+@JOYDEV_TRUE@am__objects_31 = joydev/xroar-js_joydev.$(OBJEXT)
+@MINGW_TRUE@am__objects_32 = windows32/xroar-about.$(OBJEXT) \
 @MINGW_TRUE@	windows32/xroar-common_windows32.$(OBJEXT) \
 @MINGW_TRUE@	windows32/xroar-dialog.$(OBJEXT) \
 @MINGW_TRUE@	windows32/xroar-drivecontrol.$(OBJEXT) \
@@ -520,20 +563,20 @@ am__dirstamp = $(am__leading_dot)dirstamp
 @MINGW_TRUE@	windows32/xroar-ui_windows32.$(OBJEXT) \
 @MINGW_TRUE@	windows32/xroar-video_options.$(OBJEXT) \
 @MINGW_TRUE@	windows32/xroar.$(OBJEXT)
-@TRACE_TRUE@am__objects_30 = mc6801/xroar-mc6801_trace.$(OBJEXT) \
+@TRACE_TRUE@am__objects_33 = mc6801/xroar-mc6801_trace.$(OBJEXT) \
 @TRACE_TRUE@	mc6809/xroar-mc6809_trace.$(OBJEXT) \
 @TRACE_TRUE@	mc6809/xroar-hd6309_trace.$(OBJEXT)
-@GDB_TRUE@@PTHREADS_TRUE@am__objects_31 = xroar-gdb.$(OBJEXT)
-@FILEREQ_CLI_TRUE@am__objects_32 = xroar-filereq_cli.$(OBJEXT)
+@GDB_TRUE@@PTHREADS_TRUE@am__objects_34 = xroar-gdb.$(OBJEXT)
+@FILEREQ_CLI_TRUE@am__objects_35 = xroar-filereq_cli.$(OBJEXT)
 am_xroar_OBJECTS = xroar-ao.$(OBJEXT) xroar-auto_kbd.$(OBJEXT) \
 	xroar-ay891x.$(OBJEXT) xroar-becker.$(OBJEXT) \
 	xroar-blockdev.$(OBJEXT) xroar-breakpoint.$(OBJEXT) \
 	xroar-cart.$(OBJEXT) xroar-clock.$(OBJEXT) \
 	xroar-colourspace.$(OBJEXT) xroar-crc16.$(OBJEXT) \
 	xroar-crc32.$(OBJEXT) xroar-crclist.$(OBJEXT) \
-	xroar-dkbd.$(OBJEXT) xroar-events.$(OBJEXT) \
-	xroar-filter.$(OBJEXT) xroar-fs.$(OBJEXT) \
-	xroar-hexs19.$(OBJEXT) xroar-hkbd.$(OBJEXT) \
+	xroar-debug.$(OBJEXT) xroar-dkbd.$(OBJEXT) \
+	xroar-events.$(OBJEXT) xroar-filter.$(OBJEXT) \
+	xroar-fs.$(OBJEXT) xroar-hexs19.$(OBJEXT) xroar-hkbd.$(OBJEXT) \
 	xroar-hkbd_joystick.$(OBJEXT) xroar-joystick.$(OBJEXT) \
 	xroar-keyboard.$(OBJEXT) xroar-logging.$(OBJEXT) \
 	xroar-machine.$(OBJEXT) xroar-mc10_cart.$(OBJEXT) \
@@ -541,27 +584,29 @@ am_xroar_OBJECTS = xroar-ao.$(OBJEXT) xroar-auto_kbd.$(OBJEXT) \
 	xroar-mos6551.$(OBJEXT) xroar-ntsc.$(OBJEXT) \
 	null/xroar-ui_null.$(OBJEXT) xroar-part.$(OBJEXT) \
 	xroar-path.$(OBJEXT) xroar-printer.$(OBJEXT) \
-	xroar-ram.$(OBJEXT) xroar-rombank.$(OBJEXT) \
-	xroar-romlist.$(OBJEXT) xroar-screenshot.$(OBJEXT) \
-	xroar-serialise.$(OBJEXT) xroar-snapshot.$(OBJEXT) \
-	xroar-sndfile_compat.$(OBJEXT) xroar-sound.$(OBJEXT) \
+	xroar-ram.$(OBJEXT) xroar-rom.$(OBJEXT) \
+	xroar-rombank.$(OBJEXT) xroar-romlist.$(OBJEXT) \
+	xroar-screenshot.$(OBJEXT) xroar-serialise.$(OBJEXT) \
+	xroar-snapshot.$(OBJEXT) xroar-sndfile_compat.$(OBJEXT) \
+	xroar-sound.$(OBJEXT) xroar-symtab.$(OBJEXT) \
 	xroar-tape.$(OBJEXT) xroar-tape_cas.$(OBJEXT) \
 	xroar-tape_sndfile.$(OBJEXT) xroar-ui.$(OBJEXT) \
-	xroar-vdg_palette.$(OBJEXT) xroar-vdisk.$(OBJEXT) \
-	xroar-vdrive.$(OBJEXT) xroar-vo.$(OBJEXT) \
-	xroar-vo_render.$(OBJEXT) xroar-xconfig.$(OBJEXT) \
-	xroar-xroar.$(OBJEXT) $(am__objects_1) $(am__objects_2) \
-	$(am__objects_3) $(am__objects_4) $(am__objects_5) \
-	$(am__objects_6) $(am__objects_7) $(am__objects_8) \
-	$(am__objects_9) $(am__objects_10) $(am__objects_11) \
-	xroar-main_unix.$(OBJEXT) $(am__objects_12) $(am__objects_13) \
-	$(am__objects_14) $(am__objects_15) $(am__objects_16) \
-	$(am__objects_17) $(am__objects_18) $(am__objects_19) \
-	$(am__objects_20) $(am__objects_21) $(am__objects_22) \
-	$(am__objects_23) $(am__objects_24) $(am__objects_25) \
-	$(am__objects_26) $(am__objects_27) $(am__objects_28) \
-	$(am__objects_29) $(am__objects_30) $(am__objects_31) \
-	$(am__objects_32)
+	xroar-vdg_pal.$(OBJEXT) xroar-vdg_palette.$(OBJEXT) \
+	xroar-vdisk.$(OBJEXT) xroar-vdrive.$(OBJEXT) \
+	xroar-vo.$(OBJEXT) xroar-vo_render.$(OBJEXT) \
+	xroar-xconfig.$(OBJEXT) xroar-xroar.$(OBJEXT) $(am__objects_1) \
+	$(am__objects_2) $(am__objects_3) $(am__objects_4) \
+	$(am__objects_5) $(am__objects_6) $(am__objects_7) \
+	$(am__objects_8) $(am__objects_9) $(am__objects_10) \
+	$(am__objects_11) $(am__objects_12) xroar-main_unix.$(OBJEXT) \
+	$(am__objects_13) $(am__objects_14) $(am__objects_15) \
+	$(am__objects_16) $(am__objects_17) $(am__objects_18) \
+	$(am__objects_19) $(am__objects_20) $(am__objects_21) \
+	$(am__objects_22) $(am__objects_23) $(am__objects_24) \
+	$(am__objects_25) $(am__objects_26) $(am__objects_27) \
+	$(am__objects_28) $(am__objects_29) $(am__objects_30) \
+	$(am__objects_31) $(am__objects_32) $(am__objects_33) \
+	$(am__objects_34) $(am__objects_35)
 xroar_OBJECTS = $(am_xroar_OBJECTS)
 am__DEPENDENCIES_1 =
 @X11_TRUE@am__DEPENDENCIES_2 = $(am__DEPENDENCIES_1)
@@ -570,21 +615,22 @@ am__DEPENDENCIES_1 =
 @GTK3_TRUE@am__DEPENDENCIES_5 = $(am__DEPENDENCIES_1)
 @GTK2_TRUE@am__DEPENDENCIES_6 = $(am__DEPENDENCIES_1)
 @GTK2_TRUE@@GTKGL_TRUE@am__DEPENDENCIES_7 = $(am__DEPENDENCIES_1)
-@UI_SDL2_TRUE@am__DEPENDENCIES_8 = $(am__DEPENDENCIES_1)
-@UI_COCOA_TRUE@@UI_SDL2_TRUE@am__DEPENDENCIES_9 =  \
+@UI_SDL3_TRUE@am__DEPENDENCIES_8 = $(am__DEPENDENCIES_1)
+@UI_SDL2_TRUE@am__DEPENDENCIES_9 = $(am__DEPENDENCIES_1)
+@UI_COCOA_TRUE@@UI_SDL2_TRUE@am__DEPENDENCIES_10 =  \
 @UI_COCOA_TRUE@@UI_SDL2_TRUE@	$(am__DEPENDENCIES_1)
-@AO_ALSA_TRUE@am__DEPENDENCIES_10 = $(am__DEPENDENCIES_1)
-@AO_OSS_TRUE@am__DEPENDENCIES_11 = $(am__DEPENDENCIES_1)
-@AO_PULSE_TRUE@am__DEPENDENCIES_12 = $(am__DEPENDENCIES_1)
-@AO_COREAUDIO_TRUE@am__DEPENDENCIES_13 = $(am__DEPENDENCIES_1)
-@AO_JACK_TRUE@am__DEPENDENCIES_14 = $(am__DEPENDENCIES_1)
-@SNDFILE_TRUE@am__DEPENDENCIES_15 = $(am__DEPENDENCIES_1)
-@PNG_TRUE@am__DEPENDENCIES_16 = $(am__DEPENDENCIES_1)
-@ZLIB_TRUE@am__DEPENDENCIES_17 = $(am__DEPENDENCIES_1)
-@EVDEV_TRUE@am__DEPENDENCIES_18 = $(am__DEPENDENCIES_1)
-@MINGW_TRUE@am__DEPENDENCIES_19 = $(am__DEPENDENCIES_1)
-@PTHREADS_TRUE@am__DEPENDENCIES_20 = $(am__DEPENDENCIES_1)
-@TRE_TRUE@am__DEPENDENCIES_21 = $(am__DEPENDENCIES_1)
+@AO_ALSA_TRUE@am__DEPENDENCIES_11 = $(am__DEPENDENCIES_1)
+@AO_OSS_TRUE@am__DEPENDENCIES_12 = $(am__DEPENDENCIES_1)
+@AO_PULSE_TRUE@am__DEPENDENCIES_13 = $(am__DEPENDENCIES_1)
+@AO_COREAUDIO_TRUE@am__DEPENDENCIES_14 = $(am__DEPENDENCIES_1)
+@AO_JACK_TRUE@am__DEPENDENCIES_15 = $(am__DEPENDENCIES_1)
+@SNDFILE_TRUE@am__DEPENDENCIES_16 = $(am__DEPENDENCIES_1)
+@PNG_TRUE@am__DEPENDENCIES_17 = $(am__DEPENDENCIES_1)
+@ZLIB_TRUE@am__DEPENDENCIES_18 = $(am__DEPENDENCIES_1)
+@EVDEV_TRUE@am__DEPENDENCIES_19 = $(am__DEPENDENCIES_1)
+@MINGW_TRUE@am__DEPENDENCIES_20 = $(am__DEPENDENCIES_1)
+@PTHREADS_TRUE@am__DEPENDENCIES_21 = $(am__DEPENDENCIES_1)
+@TRE_TRUE@am__DEPENDENCIES_22 = $(am__DEPENDENCIES_1)
 xroar_DEPENDENCIES = $(top_builddir)/portalib/libporta.a \
 	$(am__DEPENDENCIES_2) $(am__DEPENDENCIES_3) \
 	$(am__DEPENDENCIES_4) $(am__DEPENDENCIES_5) \
@@ -595,7 +641,8 @@ xroar_DEPENDENCIES = $(top_builddir)/portalib/libporta.a \
 	$(am__DEPENDENCIES_14) $(am__DEPENDENCIES_15) \
 	$(am__DEPENDENCIES_16) $(am__DEPENDENCIES_17) \
 	$(am__DEPENDENCIES_18) $(am__DEPENDENCIES_19) \
-	$(am__DEPENDENCIES_20) $(am__DEPENDENCIES_21)
+	$(am__DEPENDENCIES_20) $(am__DEPENDENCIES_21) \
+	$(am__DEPENDENCIES_22)
 xroar_LINK = $(OBJCLD) $(xroar_OBJCFLAGS) $(OBJCFLAGS) $(AM_LDFLAGS) \
 	$(LDFLAGS) -o $@
 AM_V_P = $(am__v_P_@AM_V@)
@@ -620,8 +667,8 @@ am__depfiles_remade = ./$(DEPDIR)/xroar-ao.Po \
 	./$(DEPDIR)/xroar-clock.Po ./$(DEPDIR)/xroar-coco3.Po \
 	./$(DEPDIR)/xroar-colourspace.Po ./$(DEPDIR)/xroar-crc16.Po \
 	./$(DEPDIR)/xroar-crc32.Po ./$(DEPDIR)/xroar-crclist.Po \
-	./$(DEPDIR)/xroar-deltados.Po ./$(DEPDIR)/xroar-dkbd.Po \
-	./$(DEPDIR)/xroar-dragon.Po ./$(DEPDIR)/xroar-dragondos.Po \
+	./$(DEPDIR)/xroar-debug.Po ./$(DEPDIR)/xroar-deltados.Po \
+	./$(DEPDIR)/xroar-dkbd.Po ./$(DEPDIR)/xroar-dragondos.Po \
 	./$(DEPDIR)/xroar-events.Po ./$(DEPDIR)/xroar-filereq_cli.Po \
 	./$(DEPDIR)/xroar-filter.Po ./$(DEPDIR)/xroar-fs.Po \
 	./$(DEPDIR)/xroar-gdb.Po ./$(DEPDIR)/xroar-gmc.Po \
@@ -639,19 +686,28 @@ am__depfiles_remade = ./$(DEPDIR)/xroar-ao.Po \
 	./$(DEPDIR)/xroar-nx32.Po ./$(DEPDIR)/xroar-orch90.Po \
 	./$(DEPDIR)/xroar-part.Po ./$(DEPDIR)/xroar-path.Po \
 	./$(DEPDIR)/xroar-printer.Po ./$(DEPDIR)/xroar-ram.Po \
-	./$(DEPDIR)/xroar-rombank.Po ./$(DEPDIR)/xroar-romlist.Po \
-	./$(DEPDIR)/xroar-rsdos.Po ./$(DEPDIR)/xroar-samx8.Po \
-	./$(DEPDIR)/xroar-screenshot.Po ./$(DEPDIR)/xroar-serialise.Po \
-	./$(DEPDIR)/xroar-sn76489.Po ./$(DEPDIR)/xroar-snapshot.Po \
+	./$(DEPDIR)/xroar-rom.Po ./$(DEPDIR)/xroar-rombank.Po \
+	./$(DEPDIR)/xroar-romlist.Po ./$(DEPDIR)/xroar-rsdos.Po \
+	./$(DEPDIR)/xroar-samx8.Po ./$(DEPDIR)/xroar-screenshot.Po \
+	./$(DEPDIR)/xroar-serialise.Po ./$(DEPDIR)/xroar-sn76489.Po \
+	./$(DEPDIR)/xroar-snapshot.Po \
 	./$(DEPDIR)/xroar-sndfile_compat.Po ./$(DEPDIR)/xroar-sound.Po \
 	./$(DEPDIR)/xroar-spi65.Po ./$(DEPDIR)/xroar-spi_sdcard.Po \
-	./$(DEPDIR)/xroar-tape.Po ./$(DEPDIR)/xroar-tape_cas.Po \
+	./$(DEPDIR)/xroar-symtab.Po ./$(DEPDIR)/xroar-tape.Po \
+	./$(DEPDIR)/xroar-tape_cas.Po \
 	./$(DEPDIR)/xroar-tape_sndfile.Po ./$(DEPDIR)/xroar-ui.Po \
-	./$(DEPDIR)/xroar-vdg_palette.Po ./$(DEPDIR)/xroar-vdisk.Po \
-	./$(DEPDIR)/xroar-vdrive.Po ./$(DEPDIR)/xroar-vo.Po \
-	./$(DEPDIR)/xroar-vo_opengl.Po ./$(DEPDIR)/xroar-vo_render.Po \
-	./$(DEPDIR)/xroar-wd279x.Po ./$(DEPDIR)/xroar-xconfig.Po \
-	./$(DEPDIR)/xroar-xroar.Po alsa/$(DEPDIR)/xroar-ao_alsa.Po \
+	./$(DEPDIR)/xroar-vdg_pal.Po ./$(DEPDIR)/xroar-vdg_palette.Po \
+	./$(DEPDIR)/xroar-vdisk.Po ./$(DEPDIR)/xroar-vdrive.Po \
+	./$(DEPDIR)/xroar-vo.Po ./$(DEPDIR)/xroar-vo_opengl.Po \
+	./$(DEPDIR)/xroar-vo_render.Po ./$(DEPDIR)/xroar-wd279x.Po \
+	./$(DEPDIR)/xroar-xconfig.Po ./$(DEPDIR)/xroar-xroar.Po \
+	alsa/$(DEPDIR)/xroar-ao_alsa.Po dragon/$(DEPDIR)/xroar-coco.Po \
+	dragon/$(DEPDIR)/xroar-deluxecoco.Po \
+	dragon/$(DEPDIR)/xroar-dragon.Po \
+	dragon/$(DEPDIR)/xroar-dragon32.Po \
+	dragon/$(DEPDIR)/xroar-dragon64.Po \
+	dragon/$(DEPDIR)/xroar-dragonpro.Po \
+	dragon/$(DEPDIR)/xroar-immunity.Po \
 	evdev/$(DEPDIR)/xroar-js_evdev.Po \
 	gtk2/$(DEPDIR)/xroar-about.Po gtk2/$(DEPDIR)/xroar-common.Po \
 	gtk2/$(DEPDIR)/xroar-dialog.Po \
@@ -700,6 +756,12 @@ am__depfiles_remade = ./$(DEPDIR)/xroar-ao.Po \
 	sdl2/$(DEPDIR)/xroar-sdl_x11.Po \
 	sdl2/$(DEPDIR)/xroar-ui_sdl2.Po \
 	sdl2/$(DEPDIR)/xroar-vo_sdl2.Po \
+	sdl3/$(DEPDIR)/xroar-ao_sdl3.Po sdl3/$(DEPDIR)/xroar-common.Po \
+	sdl3/$(DEPDIR)/xroar-joystick_sdl3.Po \
+	sdl3/$(DEPDIR)/xroar-keyboard_sdl3.Po \
+	sdl3/$(DEPDIR)/xroar-sdl_x11.Po \
+	sdl3/$(DEPDIR)/xroar-ui_sdl3.Po \
+	sdl3/$(DEPDIR)/xroar-vo_sdl3.Po \
 	tcc1014/$(DEPDIR)/xroar-font-gime.Po \
 	tcc1014/$(DEPDIR)/xroar-tcc1014.Po \
 	wasm/$(DEPDIR)/xroar-js_wasm.Po wasm/$(DEPDIR)/xroar-wasm.Po \
@@ -859,6 +921,8 @@ RC_VER_MINOR = @RC_VER_MINOR@
 SDL2_CONFIG = @SDL2_CONFIG@
 SDL2_FRAMEWORK = @SDL2_FRAMEWORK@
 SDL2_IMAGE_LIBS = @SDL2_IMAGE_LIBS@
+SDL3_CFLAGS = @SDL3_CFLAGS@
+SDL3_LIBS = @SDL3_LIBS@
 SDL_CFLAGS = @SDL_CFLAGS@
 SDL_LIBS = @SDL_LIBS@
 SET_MAKE = @SET_MAKE@
@@ -935,74 +999,76 @@ top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 AUTOMAKE_OPTIONS = subdir-objects
-EXTRA_DIST = deluxecoco.c dragon64.c dragonpro.c hkbd_lang_tables.c \
-	mc6847/font-6847.c mc6847/font-6847.h mc6847/font-6847t1.c \
-	mc6847/font-6847t1.h mc6809/mc6809_common.c \
-	mc680x/mc680x_ops.c tcc1014/font-gime.c tcc1014/font-gime.h \
-	vo_render_tmpl.c x11/hkbd_x11_keycode_tables.h \
-	mc6847/font-6847.png mc6847/font-6847t1.png \
-	tcc1014/font-gime.png wasm/exported_functions \
-	$(GTK3_RESOURCES) gtk3/gtk3.gresource.c \
-	gtk3/gtk3.gresource.xml $(GTK2_RESOURCES) \
-	gtk2/gtk2.gresource.c gtk2/gtk2.gresource.xml \
-	macosx/Info.plist.in macosx/xroar.icns windows32/resources.win \
-	windows32/resources.h windows32/resources.rc \
-	windows32/xroar-16x16.ico windows32/xroar-32x32.ico \
-	windows32/xroar-48x48.ico windows32/xroar-256x256.ico
+EXTRA_DIST = hkbd_lang_tables.c mc6847/font-6847.c mc6847/font-6847.h \
+	mc6847/font-6847t1.c mc6847/font-6847t1.h \
+	mc6809/mc6809_common.c mc680x/mc680x_ops.c tcc1014/font-gime.c \
+	tcc1014/font-gime.h vo_render_tmpl.c \
+	x11/hkbd_x11_keycode_tables.h mc6847/font-6847.png \
+	mc6847/font-6847t1.png tcc1014/font-gime.png \
+	wasm/exported_functions $(GTK3_RESOURCES) \
+	gtk3/gtk3.gresource.c gtk3/gtk3.gresource.xml \
+	$(GTK2_RESOURCES) gtk2/gtk2.gresource.c \
+	gtk2/gtk2.gresource.xml macosx/Info.plist.in macosx/xroar.icns \
+	windows32/resources.win windows32/resources.h \
+	windows32/resources.rc windows32/xroar-16x16.ico \
+	windows32/xroar-32x32.ico windows32/xroar-48x48.ico \
+	windows32/xroar-256x256.ico
 AM_CPPFLAGS = -I$(top_builddir)
 BUILT_SOURCES = mc6847/font-6847.c mc6847/font-6847.h \
 	mc6847/font-6847t1.c mc6847/font-6847t1.h tcc1014/font-gime.c \
-	tcc1014/font-gime.h $(am__append_29) $(am__append_33) \
+	tcc1014/font-gime.h $(am__append_30) $(am__append_34) \
 	windows32/resources.h windows32/resources.rc
 CLEANFILES = xroar.wasm xroar.js
 
 # Common sources
-xroar_CFLAGS = $(am__append_12) $(am__append_13) $(am__append_14) \
-	$(am__append_16) $(am__append_18) $(am__append_20) \
-	$(am__append_23) $(am__append_26) $(am__append_30) \
-	$(am__append_34) $(am__append_37) $(am__append_41) \
-	$(am__append_45) $(am__append_48) $(am__append_51) \
-	$(am__append_54) $(am__append_57) $(am__append_61) \
-	$(am__append_63) $(am__append_65) $(am__append_67) \
-	$(am__append_71) $(am__append_75)
+xroar_CFLAGS = $(am__append_13) $(am__append_14) $(am__append_15) \
+	$(am__append_17) $(am__append_19) $(am__append_21) \
+	$(am__append_24) $(am__append_27) $(am__append_31) \
+	$(am__append_35) $(am__append_38) $(am__append_42) \
+	$(am__append_46) $(am__append_50) $(am__append_53) \
+	$(am__append_56) $(am__append_59) $(am__append_62) \
+	$(am__append_66) $(am__append_68) $(am__append_70) \
+	$(am__append_72) $(am__append_76) $(am__append_80)
 xroar_CPPFLAGS = -I$(top_srcdir) -I$(top_srcdir)/portalib
-xroar_OBJCFLAGS = $(am__append_15) $(am__append_42)
-xroar_LDADD = $(top_builddir)/portalib/libporta.a -lm $(am__append_19) \
-	$(am__append_21) $(am__append_24) $(am__append_27) \
-	$(am__append_31) $(am__append_35) $(am__append_38) \
-	$(am__append_43) $(am__append_46) $(am__append_49) \
-	$(am__append_52) $(am__append_55) $(am__append_58) \
-	$(am__append_62) $(am__append_64) $(am__append_66) \
-	$(am__append_68) $(am__append_72) $(am__append_76) \
-	$(am__append_78)
+xroar_OBJCFLAGS = $(am__append_16) $(am__append_47)
+xroar_LDADD = $(top_builddir)/portalib/libporta.a -lm $(am__append_20) \
+	$(am__append_22) $(am__append_25) $(am__append_28) \
+	$(am__append_32) $(am__append_36) $(am__append_39) \
+	$(am__append_43) $(am__append_48) $(am__append_51) \
+	$(am__append_54) $(am__append_57) $(am__append_60) \
+	$(am__append_63) $(am__append_67) $(am__append_69) \
+	$(am__append_71) $(am__append_73) $(am__append_77) \
+	$(am__append_81) $(am__append_83)
 xroar_SOURCES = ao.c ao.h auto_kbd.c auto_kbd.h ay891x.c ay891x.h \
 	becker.c becker.h blockdev.c blockdev.h breakpoint.c \
 	breakpoint.h cart.c cart.h clock.c clock.h colourspace.c \
 	colourspace.h crc16.c crc16.h crc32.c crc32.h crclist.c \
-	crclist.h debug_cpu.h dkbd.c dkbd.h events.c events.h filter.c \
-	filter.h fs.c fs.h hexs19.c hexs19.h hkbd.c hkbd.h \
+	crclist.h debug.c debug.h dkbd.c dkbd.h events.c events.h \
+	filter.c filter.h fs.c fs.h hexs19.c hexs19.h hkbd.c hkbd.h \
 	hkbd_joystick.c joystick.c joystick.h keyboard.c keyboard.h \
 	logging.c logging.h machine.c machine.h mc10_cart.c \
 	mc10_cart.h messenger.c messenger.h module.c module.h \
 	mos6551.c mos6551.h ntsc.c ntsc.h null/ui_null.c part.c part.h \
-	path.c path.h printer.c printer.h ram.c ram.h rombank.c \
-	rombank.h romlist.c romlist.h screenshot.c screenshot.h \
-	serialise.c serialise.h snapshot.c snapshot.h sndfile_compat.c \
-	sndfile_compat.h sound.c sound.h tape.c tape.h tape_cas.c \
-	tape_sndfile.c ui.c ui.h vdg_palette.c vdg_palette.h vdisk.c \
+	path.c path.h printer.c printer.h ram.c ram.h rom.c rom.h \
+	rombank.c rombank.h romlist.c romlist.h screenshot.c \
+	screenshot.h serialise.c serialise.h snapshot.c snapshot.h \
+	sndfile_compat.c sndfile_compat.h sound.c sound.h symtab.c \
+	symtab.h tape.c tape.h tape_cas.c tape_sndfile.c ui.c ui.h \
+	vdg_pal.c vdg_pal.h vdg_palette.c vdg_palette.h vdisk.c \
 	vdisk.h vdrive.c vdrive.h vo.c vo.h vo_render.c vo_render.h \
 	xconfig.c xconfig.h xroar.c xroar.h $(am__append_1) \
 	$(am__append_2) $(am__append_3) $(am__append_4) \
 	$(am__append_5) $(am__append_6) $(am__append_7) \
 	$(am__append_8) $(am__append_9) $(am__append_10) \
-	$(am__append_11) main_unix.c $(am__append_17) $(am__append_22) \
-	$(am__append_25) $(am__append_28) $(am__append_32) \
-	$(am__append_36) $(am__append_39) $(am__append_40) \
-	$(am__append_44) $(am__append_47) $(am__append_50) \
-	$(am__append_53) $(am__append_56) $(am__append_59) \
-	$(am__append_60) $(am__append_69) $(am__append_70) \
-	$(am__append_73) $(am__append_74) $(am__append_77) \
-	$(am__append_79)
+	$(am__append_11) $(am__append_12) main_unix.c $(am__append_18) \
+	$(am__append_23) $(am__append_26) $(am__append_29) \
+	$(am__append_33) $(am__append_37) $(am__append_40) \
+	$(am__append_41) $(am__append_44) $(am__append_45) \
+	$(am__append_49) $(am__append_52) $(am__append_55) \
+	$(am__append_58) $(am__append_61) $(am__append_64) \
+	$(am__append_65) $(am__append_74) $(am__append_75) \
+	$(am__append_78) $(am__append_79) $(am__append_82) \
+	$(am__append_84)
 
 # X11 keycode mapping tables should be distributed, but can be generated from
 # files in /usr/share/X11/xkb/keycodes (xkb-data package in Debian).
@@ -1115,6 +1181,26 @@ null/$(DEPDIR)/$(am__dirstamp):
 	@: >>null/$(DEPDIR)/$(am__dirstamp)
 null/xroar-ui_null.$(OBJEXT): null/$(am__dirstamp) \
 	null/$(DEPDIR)/$(am__dirstamp)
+dragon/$(am__dirstamp):
+	@$(MKDIR_P) dragon
+	@: >>dragon/$(am__dirstamp)
+dragon/$(DEPDIR)/$(am__dirstamp):
+	@$(MKDIR_P) dragon/$(DEPDIR)
+	@: >>dragon/$(DEPDIR)/$(am__dirstamp)
+dragon/xroar-coco.$(OBJEXT): dragon/$(am__dirstamp) \
+	dragon/$(DEPDIR)/$(am__dirstamp)
+dragon/xroar-immunity.$(OBJEXT): dragon/$(am__dirstamp) \
+	dragon/$(DEPDIR)/$(am__dirstamp)
+dragon/xroar-deluxecoco.$(OBJEXT): dragon/$(am__dirstamp) \
+	dragon/$(DEPDIR)/$(am__dirstamp)
+dragon/xroar-dragon.$(OBJEXT): dragon/$(am__dirstamp) \
+	dragon/$(DEPDIR)/$(am__dirstamp)
+dragon/xroar-dragon32.$(OBJEXT): dragon/$(am__dirstamp) \
+	dragon/$(DEPDIR)/$(am__dirstamp)
+dragon/xroar-dragon64.$(OBJEXT): dragon/$(am__dirstamp) \
+	dragon/$(DEPDIR)/$(am__dirstamp)
+dragon/xroar-dragonpro.$(OBJEXT): dragon/$(am__dirstamp) \
+	dragon/$(DEPDIR)/$(am__dirstamp)
 mc6801/$(am__dirstamp):
 	@$(MKDIR_P) mc6801
 	@: >>mc6801/$(am__dirstamp)
@@ -1237,6 +1323,26 @@ gtk2/xroar-video_options.$(OBJEXT): gtk2/$(am__dirstamp) \
 	gtk2/$(DEPDIR)/$(am__dirstamp)
 gtk2/xroar-vo_gtkgl.$(OBJEXT): gtk2/$(am__dirstamp) \
 	gtk2/$(DEPDIR)/$(am__dirstamp)
+sdl3/$(am__dirstamp):
+	@$(MKDIR_P) sdl3
+	@: >>sdl3/$(am__dirstamp)
+sdl3/$(DEPDIR)/$(am__dirstamp):
+	@$(MKDIR_P) sdl3/$(DEPDIR)
+	@: >>sdl3/$(DEPDIR)/$(am__dirstamp)
+sdl3/xroar-ao_sdl3.$(OBJEXT): sdl3/$(am__dirstamp) \
+	sdl3/$(DEPDIR)/$(am__dirstamp)
+sdl3/xroar-common.$(OBJEXT): sdl3/$(am__dirstamp) \
+	sdl3/$(DEPDIR)/$(am__dirstamp)
+sdl3/xroar-joystick_sdl3.$(OBJEXT): sdl3/$(am__dirstamp) \
+	sdl3/$(DEPDIR)/$(am__dirstamp)
+sdl3/xroar-keyboard_sdl3.$(OBJEXT): sdl3/$(am__dirstamp) \
+	sdl3/$(DEPDIR)/$(am__dirstamp)
+sdl3/xroar-ui_sdl3.$(OBJEXT): sdl3/$(am__dirstamp) \
+	sdl3/$(DEPDIR)/$(am__dirstamp)
+sdl3/xroar-vo_sdl3.$(OBJEXT): sdl3/$(am__dirstamp) \
+	sdl3/$(DEPDIR)/$(am__dirstamp)
+sdl3/xroar-sdl_x11.$(OBJEXT): sdl3/$(am__dirstamp) \
+	sdl3/$(DEPDIR)/$(am__dirstamp)
 sdl2/$(am__dirstamp):
 	@$(MKDIR_P) sdl2
 	@: >>sdl2/$(am__dirstamp)
@@ -1365,6 +1471,7 @@ xroar$(EXEEXT): $(xroar_OBJECTS) $(xroar_DEPENDENCIES) $(EXTRA_xroar_DEPENDENCIE
 mostlyclean-compile:
 	-rm -f *.$(OBJEXT)
 	-rm -f alsa/*.$(OBJEXT)
+	-rm -f dragon/*.$(OBJEXT)
 	-rm -f evdev/*.$(OBJEXT)
 	-rm -f gtk2/*.$(OBJEXT)
 	-rm -f gtk3/*.$(OBJEXT)
@@ -1378,6 +1485,7 @@ mostlyclean-compile:
 	-rm -f oss/*.$(OBJEXT)
 	-rm -f pulseaudio/*.$(OBJEXT)
 	-rm -f sdl2/*.$(OBJEXT)
+	-rm -f sdl3/*.$(OBJEXT)
 	-rm -f tcc1014/*.$(OBJEXT)
 	-rm -f wasm/*.$(OBJEXT)
 	-rm -f windows32/*.$(OBJEXT)
@@ -1399,9 +1507,9 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-crc16.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-crc32.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-crclist.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-debug.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-deltados.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-dkbd.Po@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-dragon.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-dragondos.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-events.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-filereq_cli.Po@am__quote@ # am--include-marker
@@ -1437,6 +1545,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-path.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-printer.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-ram.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-rom.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-rombank.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-romlist.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-rsdos.Po@am__quote@ # am--include-marker
@@ -1449,10 +1558,12 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-sound.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-spi65.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-spi_sdcard.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-symtab.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-tape.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-tape_cas.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-tape_sndfile.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-ui.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-vdg_pal.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-vdg_palette.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-vdisk.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-vdrive.Po@am__quote@ # am--include-marker
@@ -1463,6 +1574,13 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-xconfig.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xroar-xroar.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@alsa/$(DEPDIR)/xroar-ao_alsa.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@dragon/$(DEPDIR)/xroar-coco.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@dragon/$(DEPDIR)/xroar-deluxecoco.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@dragon/$(DEPDIR)/xroar-dragon.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@dragon/$(DEPDIR)/xroar-dragon32.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@dragon/$(DEPDIR)/xroar-dragon64.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@dragon/$(DEPDIR)/xroar-dragonpro.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@dragon/$(DEPDIR)/xroar-immunity.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@evdev/$(DEPDIR)/xroar-js_evdev.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@gtk2/$(DEPDIR)/xroar-about.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@gtk2/$(DEPDIR)/xroar-common.Po@am__quote@ # am--include-marker
@@ -1516,6 +1634,13 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@sdl2/$(DEPDIR)/xroar-sdl_x11.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sdl2/$(DEPDIR)/xroar-ui_sdl2.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sdl2/$(DEPDIR)/xroar-vo_sdl2.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@sdl3/$(DEPDIR)/xroar-ao_sdl3.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@sdl3/$(DEPDIR)/xroar-common.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@sdl3/$(DEPDIR)/xroar-joystick_sdl3.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@sdl3/$(DEPDIR)/xroar-keyboard_sdl3.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@sdl3/$(DEPDIR)/xroar-sdl_x11.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@sdl3/$(DEPDIR)/xroar-ui_sdl3.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@sdl3/$(DEPDIR)/xroar-vo_sdl3.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@tcc1014/$(DEPDIR)/xroar-font-gime.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@tcc1014/$(DEPDIR)/xroar-tcc1014.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@wasm/$(DEPDIR)/xroar-js_wasm.Po@am__quote@ # am--include-marker
@@ -1722,6 +1847,20 @@ xroar-crclist.obj: crclist.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='crclist.c' object='xroar-crclist.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-crclist.obj `if test -f 'crclist.c'; then $(CYGPATH_W) 'crclist.c'; else $(CYGPATH_W) '$(srcdir)/crclist.c'; fi`
+
+xroar-debug.o: debug.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-debug.o -MD -MP -MF $(DEPDIR)/xroar-debug.Tpo -c -o xroar-debug.o `test -f 'debug.c' || echo '$(srcdir)/'`debug.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-debug.Tpo $(DEPDIR)/xroar-debug.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='debug.c' object='xroar-debug.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-debug.o `test -f 'debug.c' || echo '$(srcdir)/'`debug.c
+
+xroar-debug.obj: debug.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-debug.obj -MD -MP -MF $(DEPDIR)/xroar-debug.Tpo -c -o xroar-debug.obj `if test -f 'debug.c'; then $(CYGPATH_W) 'debug.c'; else $(CYGPATH_W) '$(srcdir)/debug.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-debug.Tpo $(DEPDIR)/xroar-debug.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='debug.c' object='xroar-debug.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-debug.obj `if test -f 'debug.c'; then $(CYGPATH_W) 'debug.c'; else $(CYGPATH_W) '$(srcdir)/debug.c'; fi`
 
 xroar-dkbd.o: dkbd.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-dkbd.o -MD -MP -MF $(DEPDIR)/xroar-dkbd.Tpo -c -o xroar-dkbd.o `test -f 'dkbd.c' || echo '$(srcdir)/'`dkbd.c
@@ -2017,6 +2156,20 @@ xroar-ram.obj: ram.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-ram.obj `if test -f 'ram.c'; then $(CYGPATH_W) 'ram.c'; else $(CYGPATH_W) '$(srcdir)/ram.c'; fi`
 
+xroar-rom.o: rom.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-rom.o -MD -MP -MF $(DEPDIR)/xroar-rom.Tpo -c -o xroar-rom.o `test -f 'rom.c' || echo '$(srcdir)/'`rom.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-rom.Tpo $(DEPDIR)/xroar-rom.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='rom.c' object='xroar-rom.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-rom.o `test -f 'rom.c' || echo '$(srcdir)/'`rom.c
+
+xroar-rom.obj: rom.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-rom.obj -MD -MP -MF $(DEPDIR)/xroar-rom.Tpo -c -o xroar-rom.obj `if test -f 'rom.c'; then $(CYGPATH_W) 'rom.c'; else $(CYGPATH_W) '$(srcdir)/rom.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-rom.Tpo $(DEPDIR)/xroar-rom.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='rom.c' object='xroar-rom.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-rom.obj `if test -f 'rom.c'; then $(CYGPATH_W) 'rom.c'; else $(CYGPATH_W) '$(srcdir)/rom.c'; fi`
+
 xroar-rombank.o: rombank.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-rombank.o -MD -MP -MF $(DEPDIR)/xroar-rombank.Tpo -c -o xroar-rombank.o `test -f 'rombank.c' || echo '$(srcdir)/'`rombank.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-rombank.Tpo $(DEPDIR)/xroar-rombank.Po
@@ -2115,6 +2268,20 @@ xroar-sound.obj: sound.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-sound.obj `if test -f 'sound.c'; then $(CYGPATH_W) 'sound.c'; else $(CYGPATH_W) '$(srcdir)/sound.c'; fi`
 
+xroar-symtab.o: symtab.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-symtab.o -MD -MP -MF $(DEPDIR)/xroar-symtab.Tpo -c -o xroar-symtab.o `test -f 'symtab.c' || echo '$(srcdir)/'`symtab.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-symtab.Tpo $(DEPDIR)/xroar-symtab.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='symtab.c' object='xroar-symtab.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-symtab.o `test -f 'symtab.c' || echo '$(srcdir)/'`symtab.c
+
+xroar-symtab.obj: symtab.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-symtab.obj -MD -MP -MF $(DEPDIR)/xroar-symtab.Tpo -c -o xroar-symtab.obj `if test -f 'symtab.c'; then $(CYGPATH_W) 'symtab.c'; else $(CYGPATH_W) '$(srcdir)/symtab.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-symtab.Tpo $(DEPDIR)/xroar-symtab.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='symtab.c' object='xroar-symtab.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-symtab.obj `if test -f 'symtab.c'; then $(CYGPATH_W) 'symtab.c'; else $(CYGPATH_W) '$(srcdir)/symtab.c'; fi`
+
 xroar-tape.o: tape.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-tape.o -MD -MP -MF $(DEPDIR)/xroar-tape.Tpo -c -o xroar-tape.o `test -f 'tape.c' || echo '$(srcdir)/'`tape.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-tape.Tpo $(DEPDIR)/xroar-tape.Po
@@ -2170,6 +2337,20 @@ xroar-ui.obj: ui.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='ui.c' object='xroar-ui.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-ui.obj `if test -f 'ui.c'; then $(CYGPATH_W) 'ui.c'; else $(CYGPATH_W) '$(srcdir)/ui.c'; fi`
+
+xroar-vdg_pal.o: vdg_pal.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-vdg_pal.o -MD -MP -MF $(DEPDIR)/xroar-vdg_pal.Tpo -c -o xroar-vdg_pal.o `test -f 'vdg_pal.c' || echo '$(srcdir)/'`vdg_pal.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-vdg_pal.Tpo $(DEPDIR)/xroar-vdg_pal.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='vdg_pal.c' object='xroar-vdg_pal.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-vdg_pal.o `test -f 'vdg_pal.c' || echo '$(srcdir)/'`vdg_pal.c
+
+xroar-vdg_pal.obj: vdg_pal.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-vdg_pal.obj -MD -MP -MF $(DEPDIR)/xroar-vdg_pal.Tpo -c -o xroar-vdg_pal.obj `if test -f 'vdg_pal.c'; then $(CYGPATH_W) 'vdg_pal.c'; else $(CYGPATH_W) '$(srcdir)/vdg_pal.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-vdg_pal.Tpo $(DEPDIR)/xroar-vdg_pal.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='vdg_pal.c' object='xroar-vdg_pal.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-vdg_pal.obj `if test -f 'vdg_pal.c'; then $(CYGPATH_W) 'vdg_pal.c'; else $(CYGPATH_W) '$(srcdir)/vdg_pal.c'; fi`
 
 xroar-vdg_palette.o: vdg_palette.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-vdg_palette.o -MD -MP -MF $(DEPDIR)/xroar-vdg_palette.Tpo -c -o xroar-vdg_palette.o `test -f 'vdg_palette.c' || echo '$(srcdir)/'`vdg_palette.c
@@ -2269,19 +2450,103 @@ xroar-xroar.obj: xroar.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-xroar.obj `if test -f 'xroar.c'; then $(CYGPATH_W) 'xroar.c'; else $(CYGPATH_W) '$(srcdir)/xroar.c'; fi`
 
-xroar-dragon.o: dragon.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-dragon.o -MD -MP -MF $(DEPDIR)/xroar-dragon.Tpo -c -o xroar-dragon.o `test -f 'dragon.c' || echo '$(srcdir)/'`dragon.c
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-dragon.Tpo $(DEPDIR)/xroar-dragon.Po
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon.c' object='xroar-dragon.o' libtool=no @AMDEPBACKSLASH@
+dragon/xroar-coco.o: dragon/coco.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-coco.o -MD -MP -MF dragon/$(DEPDIR)/xroar-coco.Tpo -c -o dragon/xroar-coco.o `test -f 'dragon/coco.c' || echo '$(srcdir)/'`dragon/coco.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-coco.Tpo dragon/$(DEPDIR)/xroar-coco.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/coco.c' object='dragon/xroar-coco.o' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-dragon.o `test -f 'dragon.c' || echo '$(srcdir)/'`dragon.c
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-coco.o `test -f 'dragon/coco.c' || echo '$(srcdir)/'`dragon/coco.c
 
-xroar-dragon.obj: dragon.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-dragon.obj -MD -MP -MF $(DEPDIR)/xroar-dragon.Tpo -c -o xroar-dragon.obj `if test -f 'dragon.c'; then $(CYGPATH_W) 'dragon.c'; else $(CYGPATH_W) '$(srcdir)/dragon.c'; fi`
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-dragon.Tpo $(DEPDIR)/xroar-dragon.Po
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon.c' object='xroar-dragon.obj' libtool=no @AMDEPBACKSLASH@
+dragon/xroar-coco.obj: dragon/coco.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-coco.obj -MD -MP -MF dragon/$(DEPDIR)/xroar-coco.Tpo -c -o dragon/xroar-coco.obj `if test -f 'dragon/coco.c'; then $(CYGPATH_W) 'dragon/coco.c'; else $(CYGPATH_W) '$(srcdir)/dragon/coco.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-coco.Tpo dragon/$(DEPDIR)/xroar-coco.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/coco.c' object='dragon/xroar-coco.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-dragon.obj `if test -f 'dragon.c'; then $(CYGPATH_W) 'dragon.c'; else $(CYGPATH_W) '$(srcdir)/dragon.c'; fi`
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-coco.obj `if test -f 'dragon/coco.c'; then $(CYGPATH_W) 'dragon/coco.c'; else $(CYGPATH_W) '$(srcdir)/dragon/coco.c'; fi`
+
+dragon/xroar-immunity.o: dragon/immunity.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-immunity.o -MD -MP -MF dragon/$(DEPDIR)/xroar-immunity.Tpo -c -o dragon/xroar-immunity.o `test -f 'dragon/immunity.c' || echo '$(srcdir)/'`dragon/immunity.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-immunity.Tpo dragon/$(DEPDIR)/xroar-immunity.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/immunity.c' object='dragon/xroar-immunity.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-immunity.o `test -f 'dragon/immunity.c' || echo '$(srcdir)/'`dragon/immunity.c
+
+dragon/xroar-immunity.obj: dragon/immunity.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-immunity.obj -MD -MP -MF dragon/$(DEPDIR)/xroar-immunity.Tpo -c -o dragon/xroar-immunity.obj `if test -f 'dragon/immunity.c'; then $(CYGPATH_W) 'dragon/immunity.c'; else $(CYGPATH_W) '$(srcdir)/dragon/immunity.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-immunity.Tpo dragon/$(DEPDIR)/xroar-immunity.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/immunity.c' object='dragon/xroar-immunity.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-immunity.obj `if test -f 'dragon/immunity.c'; then $(CYGPATH_W) 'dragon/immunity.c'; else $(CYGPATH_W) '$(srcdir)/dragon/immunity.c'; fi`
+
+dragon/xroar-deluxecoco.o: dragon/deluxecoco.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-deluxecoco.o -MD -MP -MF dragon/$(DEPDIR)/xroar-deluxecoco.Tpo -c -o dragon/xroar-deluxecoco.o `test -f 'dragon/deluxecoco.c' || echo '$(srcdir)/'`dragon/deluxecoco.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-deluxecoco.Tpo dragon/$(DEPDIR)/xroar-deluxecoco.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/deluxecoco.c' object='dragon/xroar-deluxecoco.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-deluxecoco.o `test -f 'dragon/deluxecoco.c' || echo '$(srcdir)/'`dragon/deluxecoco.c
+
+dragon/xroar-deluxecoco.obj: dragon/deluxecoco.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-deluxecoco.obj -MD -MP -MF dragon/$(DEPDIR)/xroar-deluxecoco.Tpo -c -o dragon/xroar-deluxecoco.obj `if test -f 'dragon/deluxecoco.c'; then $(CYGPATH_W) 'dragon/deluxecoco.c'; else $(CYGPATH_W) '$(srcdir)/dragon/deluxecoco.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-deluxecoco.Tpo dragon/$(DEPDIR)/xroar-deluxecoco.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/deluxecoco.c' object='dragon/xroar-deluxecoco.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-deluxecoco.obj `if test -f 'dragon/deluxecoco.c'; then $(CYGPATH_W) 'dragon/deluxecoco.c'; else $(CYGPATH_W) '$(srcdir)/dragon/deluxecoco.c'; fi`
+
+dragon/xroar-dragon.o: dragon/dragon.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-dragon.o -MD -MP -MF dragon/$(DEPDIR)/xroar-dragon.Tpo -c -o dragon/xroar-dragon.o `test -f 'dragon/dragon.c' || echo '$(srcdir)/'`dragon/dragon.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-dragon.Tpo dragon/$(DEPDIR)/xroar-dragon.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/dragon.c' object='dragon/xroar-dragon.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-dragon.o `test -f 'dragon/dragon.c' || echo '$(srcdir)/'`dragon/dragon.c
+
+dragon/xroar-dragon.obj: dragon/dragon.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-dragon.obj -MD -MP -MF dragon/$(DEPDIR)/xroar-dragon.Tpo -c -o dragon/xroar-dragon.obj `if test -f 'dragon/dragon.c'; then $(CYGPATH_W) 'dragon/dragon.c'; else $(CYGPATH_W) '$(srcdir)/dragon/dragon.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-dragon.Tpo dragon/$(DEPDIR)/xroar-dragon.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/dragon.c' object='dragon/xroar-dragon.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-dragon.obj `if test -f 'dragon/dragon.c'; then $(CYGPATH_W) 'dragon/dragon.c'; else $(CYGPATH_W) '$(srcdir)/dragon/dragon.c'; fi`
+
+dragon/xroar-dragon32.o: dragon/dragon32.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-dragon32.o -MD -MP -MF dragon/$(DEPDIR)/xroar-dragon32.Tpo -c -o dragon/xroar-dragon32.o `test -f 'dragon/dragon32.c' || echo '$(srcdir)/'`dragon/dragon32.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-dragon32.Tpo dragon/$(DEPDIR)/xroar-dragon32.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/dragon32.c' object='dragon/xroar-dragon32.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-dragon32.o `test -f 'dragon/dragon32.c' || echo '$(srcdir)/'`dragon/dragon32.c
+
+dragon/xroar-dragon32.obj: dragon/dragon32.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-dragon32.obj -MD -MP -MF dragon/$(DEPDIR)/xroar-dragon32.Tpo -c -o dragon/xroar-dragon32.obj `if test -f 'dragon/dragon32.c'; then $(CYGPATH_W) 'dragon/dragon32.c'; else $(CYGPATH_W) '$(srcdir)/dragon/dragon32.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-dragon32.Tpo dragon/$(DEPDIR)/xroar-dragon32.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/dragon32.c' object='dragon/xroar-dragon32.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-dragon32.obj `if test -f 'dragon/dragon32.c'; then $(CYGPATH_W) 'dragon/dragon32.c'; else $(CYGPATH_W) '$(srcdir)/dragon/dragon32.c'; fi`
+
+dragon/xroar-dragon64.o: dragon/dragon64.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-dragon64.o -MD -MP -MF dragon/$(DEPDIR)/xroar-dragon64.Tpo -c -o dragon/xroar-dragon64.o `test -f 'dragon/dragon64.c' || echo '$(srcdir)/'`dragon/dragon64.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-dragon64.Tpo dragon/$(DEPDIR)/xroar-dragon64.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/dragon64.c' object='dragon/xroar-dragon64.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-dragon64.o `test -f 'dragon/dragon64.c' || echo '$(srcdir)/'`dragon/dragon64.c
+
+dragon/xroar-dragon64.obj: dragon/dragon64.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-dragon64.obj -MD -MP -MF dragon/$(DEPDIR)/xroar-dragon64.Tpo -c -o dragon/xroar-dragon64.obj `if test -f 'dragon/dragon64.c'; then $(CYGPATH_W) 'dragon/dragon64.c'; else $(CYGPATH_W) '$(srcdir)/dragon/dragon64.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-dragon64.Tpo dragon/$(DEPDIR)/xroar-dragon64.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/dragon64.c' object='dragon/xroar-dragon64.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-dragon64.obj `if test -f 'dragon/dragon64.c'; then $(CYGPATH_W) 'dragon/dragon64.c'; else $(CYGPATH_W) '$(srcdir)/dragon/dragon64.c'; fi`
+
+dragon/xroar-dragonpro.o: dragon/dragonpro.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-dragonpro.o -MD -MP -MF dragon/$(DEPDIR)/xroar-dragonpro.Tpo -c -o dragon/xroar-dragonpro.o `test -f 'dragon/dragonpro.c' || echo '$(srcdir)/'`dragon/dragonpro.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-dragonpro.Tpo dragon/$(DEPDIR)/xroar-dragonpro.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/dragonpro.c' object='dragon/xroar-dragonpro.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-dragonpro.o `test -f 'dragon/dragonpro.c' || echo '$(srcdir)/'`dragon/dragonpro.c
+
+dragon/xroar-dragonpro.obj: dragon/dragonpro.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT dragon/xroar-dragonpro.obj -MD -MP -MF dragon/$(DEPDIR)/xroar-dragonpro.Tpo -c -o dragon/xroar-dragonpro.obj `if test -f 'dragon/dragonpro.c'; then $(CYGPATH_W) 'dragon/dragonpro.c'; else $(CYGPATH_W) '$(srcdir)/dragon/dragonpro.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) dragon/$(DEPDIR)/xroar-dragonpro.Tpo dragon/$(DEPDIR)/xroar-dragonpro.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='dragon/dragonpro.c' object='dragon/xroar-dragonpro.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o dragon/xroar-dragonpro.obj `if test -f 'dragon/dragonpro.c'; then $(CYGPATH_W) 'dragon/dragonpro.c'; else $(CYGPATH_W) '$(srcdir)/dragon/dragonpro.c'; fi`
 
 xroar-coco3.o: coco3.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-coco3.o -MD -MP -MF $(DEPDIR)/xroar-coco3.Tpo -c -o xroar-coco3.o `test -f 'coco3.c' || echo '$(srcdir)/'`coco3.c
@@ -2535,20 +2800,6 @@ xroar-idecart.obj: idecart.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-idecart.obj `if test -f 'idecart.c'; then $(CYGPATH_W) 'idecart.c'; else $(CYGPATH_W) '$(srcdir)/idecart.c'; fi`
 
-xroar-ikon.o: ikon.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-ikon.o -MD -MP -MF $(DEPDIR)/xroar-ikon.Tpo -c -o xroar-ikon.o `test -f 'ikon.c' || echo '$(srcdir)/'`ikon.c
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-ikon.Tpo $(DEPDIR)/xroar-ikon.Po
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='ikon.c' object='xroar-ikon.o' libtool=no @AMDEPBACKSLASH@
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-ikon.o `test -f 'ikon.c' || echo '$(srcdir)/'`ikon.c
-
-xroar-ikon.obj: ikon.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-ikon.obj -MD -MP -MF $(DEPDIR)/xroar-ikon.Tpo -c -o xroar-ikon.obj `if test -f 'ikon.c'; then $(CYGPATH_W) 'ikon.c'; else $(CYGPATH_W) '$(srcdir)/ikon.c'; fi`
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-ikon.Tpo $(DEPDIR)/xroar-ikon.Po
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='ikon.c' object='xroar-ikon.obj' libtool=no @AMDEPBACKSLASH@
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-ikon.obj `if test -f 'ikon.c'; then $(CYGPATH_W) 'ikon.c'; else $(CYGPATH_W) '$(srcdir)/ikon.c'; fi`
-
 xroar-mooh.o: mooh.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-mooh.o -MD -MP -MF $(DEPDIR)/xroar-mooh.Tpo -c -o xroar-mooh.o `test -f 'mooh.c' || echo '$(srcdir)/'`mooh.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-mooh.Tpo $(DEPDIR)/xroar-mooh.Po
@@ -2674,6 +2925,20 @@ xroar-wd279x.obj: wd279x.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='wd279x.c' object='xroar-wd279x.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-wd279x.obj `if test -f 'wd279x.c'; then $(CYGPATH_W) 'wd279x.c'; else $(CYGPATH_W) '$(srcdir)/wd279x.c'; fi`
+
+xroar-ikon.o: ikon.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-ikon.o -MD -MP -MF $(DEPDIR)/xroar-ikon.Tpo -c -o xroar-ikon.o `test -f 'ikon.c' || echo '$(srcdir)/'`ikon.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-ikon.Tpo $(DEPDIR)/xroar-ikon.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='ikon.c' object='xroar-ikon.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-ikon.o `test -f 'ikon.c' || echo '$(srcdir)/'`ikon.c
+
+xroar-ikon.obj: ikon.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-ikon.obj -MD -MP -MF $(DEPDIR)/xroar-ikon.Tpo -c -o xroar-ikon.obj `if test -f 'ikon.c'; then $(CYGPATH_W) 'ikon.c'; else $(CYGPATH_W) '$(srcdir)/ikon.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/xroar-ikon.Tpo $(DEPDIR)/xroar-ikon.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='ikon.c' object='xroar-ikon.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o xroar-ikon.obj `if test -f 'ikon.c'; then $(CYGPATH_W) 'ikon.c'; else $(CYGPATH_W) '$(srcdir)/ikon.c'; fi`
 
 xroar-mcx128.o: mcx128.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT xroar-mcx128.o -MD -MP -MF $(DEPDIR)/xroar-mcx128.Tpo -c -o xroar-mcx128.o `test -f 'mcx128.c' || echo '$(srcdir)/'`mcx128.c
@@ -3122,6 +3387,104 @@ gtk2/xroar-vo_gtkgl.obj: gtk2/vo_gtkgl.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='gtk2/vo_gtkgl.c' object='gtk2/xroar-vo_gtkgl.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o gtk2/xroar-vo_gtkgl.obj `if test -f 'gtk2/vo_gtkgl.c'; then $(CYGPATH_W) 'gtk2/vo_gtkgl.c'; else $(CYGPATH_W) '$(srcdir)/gtk2/vo_gtkgl.c'; fi`
+
+sdl3/xroar-ao_sdl3.o: sdl3/ao_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-ao_sdl3.o -MD -MP -MF sdl3/$(DEPDIR)/xroar-ao_sdl3.Tpo -c -o sdl3/xroar-ao_sdl3.o `test -f 'sdl3/ao_sdl3.c' || echo '$(srcdir)/'`sdl3/ao_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-ao_sdl3.Tpo sdl3/$(DEPDIR)/xroar-ao_sdl3.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/ao_sdl3.c' object='sdl3/xroar-ao_sdl3.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-ao_sdl3.o `test -f 'sdl3/ao_sdl3.c' || echo '$(srcdir)/'`sdl3/ao_sdl3.c
+
+sdl3/xroar-ao_sdl3.obj: sdl3/ao_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-ao_sdl3.obj -MD -MP -MF sdl3/$(DEPDIR)/xroar-ao_sdl3.Tpo -c -o sdl3/xroar-ao_sdl3.obj `if test -f 'sdl3/ao_sdl3.c'; then $(CYGPATH_W) 'sdl3/ao_sdl3.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/ao_sdl3.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-ao_sdl3.Tpo sdl3/$(DEPDIR)/xroar-ao_sdl3.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/ao_sdl3.c' object='sdl3/xroar-ao_sdl3.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-ao_sdl3.obj `if test -f 'sdl3/ao_sdl3.c'; then $(CYGPATH_W) 'sdl3/ao_sdl3.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/ao_sdl3.c'; fi`
+
+sdl3/xroar-common.o: sdl3/common.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-common.o -MD -MP -MF sdl3/$(DEPDIR)/xroar-common.Tpo -c -o sdl3/xroar-common.o `test -f 'sdl3/common.c' || echo '$(srcdir)/'`sdl3/common.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-common.Tpo sdl3/$(DEPDIR)/xroar-common.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/common.c' object='sdl3/xroar-common.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-common.o `test -f 'sdl3/common.c' || echo '$(srcdir)/'`sdl3/common.c
+
+sdl3/xroar-common.obj: sdl3/common.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-common.obj -MD -MP -MF sdl3/$(DEPDIR)/xroar-common.Tpo -c -o sdl3/xroar-common.obj `if test -f 'sdl3/common.c'; then $(CYGPATH_W) 'sdl3/common.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/common.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-common.Tpo sdl3/$(DEPDIR)/xroar-common.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/common.c' object='sdl3/xroar-common.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-common.obj `if test -f 'sdl3/common.c'; then $(CYGPATH_W) 'sdl3/common.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/common.c'; fi`
+
+sdl3/xroar-joystick_sdl3.o: sdl3/joystick_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-joystick_sdl3.o -MD -MP -MF sdl3/$(DEPDIR)/xroar-joystick_sdl3.Tpo -c -o sdl3/xroar-joystick_sdl3.o `test -f 'sdl3/joystick_sdl3.c' || echo '$(srcdir)/'`sdl3/joystick_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-joystick_sdl3.Tpo sdl3/$(DEPDIR)/xroar-joystick_sdl3.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/joystick_sdl3.c' object='sdl3/xroar-joystick_sdl3.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-joystick_sdl3.o `test -f 'sdl3/joystick_sdl3.c' || echo '$(srcdir)/'`sdl3/joystick_sdl3.c
+
+sdl3/xroar-joystick_sdl3.obj: sdl3/joystick_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-joystick_sdl3.obj -MD -MP -MF sdl3/$(DEPDIR)/xroar-joystick_sdl3.Tpo -c -o sdl3/xroar-joystick_sdl3.obj `if test -f 'sdl3/joystick_sdl3.c'; then $(CYGPATH_W) 'sdl3/joystick_sdl3.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/joystick_sdl3.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-joystick_sdl3.Tpo sdl3/$(DEPDIR)/xroar-joystick_sdl3.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/joystick_sdl3.c' object='sdl3/xroar-joystick_sdl3.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-joystick_sdl3.obj `if test -f 'sdl3/joystick_sdl3.c'; then $(CYGPATH_W) 'sdl3/joystick_sdl3.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/joystick_sdl3.c'; fi`
+
+sdl3/xroar-keyboard_sdl3.o: sdl3/keyboard_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-keyboard_sdl3.o -MD -MP -MF sdl3/$(DEPDIR)/xroar-keyboard_sdl3.Tpo -c -o sdl3/xroar-keyboard_sdl3.o `test -f 'sdl3/keyboard_sdl3.c' || echo '$(srcdir)/'`sdl3/keyboard_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-keyboard_sdl3.Tpo sdl3/$(DEPDIR)/xroar-keyboard_sdl3.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/keyboard_sdl3.c' object='sdl3/xroar-keyboard_sdl3.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-keyboard_sdl3.o `test -f 'sdl3/keyboard_sdl3.c' || echo '$(srcdir)/'`sdl3/keyboard_sdl3.c
+
+sdl3/xroar-keyboard_sdl3.obj: sdl3/keyboard_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-keyboard_sdl3.obj -MD -MP -MF sdl3/$(DEPDIR)/xroar-keyboard_sdl3.Tpo -c -o sdl3/xroar-keyboard_sdl3.obj `if test -f 'sdl3/keyboard_sdl3.c'; then $(CYGPATH_W) 'sdl3/keyboard_sdl3.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/keyboard_sdl3.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-keyboard_sdl3.Tpo sdl3/$(DEPDIR)/xroar-keyboard_sdl3.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/keyboard_sdl3.c' object='sdl3/xroar-keyboard_sdl3.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-keyboard_sdl3.obj `if test -f 'sdl3/keyboard_sdl3.c'; then $(CYGPATH_W) 'sdl3/keyboard_sdl3.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/keyboard_sdl3.c'; fi`
+
+sdl3/xroar-ui_sdl3.o: sdl3/ui_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-ui_sdl3.o -MD -MP -MF sdl3/$(DEPDIR)/xroar-ui_sdl3.Tpo -c -o sdl3/xroar-ui_sdl3.o `test -f 'sdl3/ui_sdl3.c' || echo '$(srcdir)/'`sdl3/ui_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-ui_sdl3.Tpo sdl3/$(DEPDIR)/xroar-ui_sdl3.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/ui_sdl3.c' object='sdl3/xroar-ui_sdl3.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-ui_sdl3.o `test -f 'sdl3/ui_sdl3.c' || echo '$(srcdir)/'`sdl3/ui_sdl3.c
+
+sdl3/xroar-ui_sdl3.obj: sdl3/ui_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-ui_sdl3.obj -MD -MP -MF sdl3/$(DEPDIR)/xroar-ui_sdl3.Tpo -c -o sdl3/xroar-ui_sdl3.obj `if test -f 'sdl3/ui_sdl3.c'; then $(CYGPATH_W) 'sdl3/ui_sdl3.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/ui_sdl3.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-ui_sdl3.Tpo sdl3/$(DEPDIR)/xroar-ui_sdl3.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/ui_sdl3.c' object='sdl3/xroar-ui_sdl3.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-ui_sdl3.obj `if test -f 'sdl3/ui_sdl3.c'; then $(CYGPATH_W) 'sdl3/ui_sdl3.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/ui_sdl3.c'; fi`
+
+sdl3/xroar-vo_sdl3.o: sdl3/vo_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-vo_sdl3.o -MD -MP -MF sdl3/$(DEPDIR)/xroar-vo_sdl3.Tpo -c -o sdl3/xroar-vo_sdl3.o `test -f 'sdl3/vo_sdl3.c' || echo '$(srcdir)/'`sdl3/vo_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-vo_sdl3.Tpo sdl3/$(DEPDIR)/xroar-vo_sdl3.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/vo_sdl3.c' object='sdl3/xroar-vo_sdl3.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-vo_sdl3.o `test -f 'sdl3/vo_sdl3.c' || echo '$(srcdir)/'`sdl3/vo_sdl3.c
+
+sdl3/xroar-vo_sdl3.obj: sdl3/vo_sdl3.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-vo_sdl3.obj -MD -MP -MF sdl3/$(DEPDIR)/xroar-vo_sdl3.Tpo -c -o sdl3/xroar-vo_sdl3.obj `if test -f 'sdl3/vo_sdl3.c'; then $(CYGPATH_W) 'sdl3/vo_sdl3.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/vo_sdl3.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-vo_sdl3.Tpo sdl3/$(DEPDIR)/xroar-vo_sdl3.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/vo_sdl3.c' object='sdl3/xroar-vo_sdl3.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-vo_sdl3.obj `if test -f 'sdl3/vo_sdl3.c'; then $(CYGPATH_W) 'sdl3/vo_sdl3.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/vo_sdl3.c'; fi`
+
+sdl3/xroar-sdl_x11.o: sdl3/sdl_x11.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-sdl_x11.o -MD -MP -MF sdl3/$(DEPDIR)/xroar-sdl_x11.Tpo -c -o sdl3/xroar-sdl_x11.o `test -f 'sdl3/sdl_x11.c' || echo '$(srcdir)/'`sdl3/sdl_x11.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-sdl_x11.Tpo sdl3/$(DEPDIR)/xroar-sdl_x11.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/sdl_x11.c' object='sdl3/xroar-sdl_x11.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-sdl_x11.o `test -f 'sdl3/sdl_x11.c' || echo '$(srcdir)/'`sdl3/sdl_x11.c
+
+sdl3/xroar-sdl_x11.obj: sdl3/sdl_x11.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl3/xroar-sdl_x11.obj -MD -MP -MF sdl3/$(DEPDIR)/xroar-sdl_x11.Tpo -c -o sdl3/xroar-sdl_x11.obj `if test -f 'sdl3/sdl_x11.c'; then $(CYGPATH_W) 'sdl3/sdl_x11.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/sdl_x11.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) sdl3/$(DEPDIR)/xroar-sdl_x11.Tpo sdl3/$(DEPDIR)/xroar-sdl_x11.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='sdl3/sdl_x11.c' object='sdl3/xroar-sdl_x11.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -c -o sdl3/xroar-sdl_x11.obj `if test -f 'sdl3/sdl_x11.c'; then $(CYGPATH_W) 'sdl3/sdl_x11.c'; else $(CYGPATH_W) '$(srcdir)/sdl3/sdl_x11.c'; fi`
 
 sdl2/xroar-ao_sdl2.o: sdl2/ao_sdl2.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(xroar_CPPFLAGS) $(CPPFLAGS) $(xroar_CFLAGS) $(CFLAGS) -MT sdl2/xroar-ao_sdl2.o -MD -MP -MF sdl2/$(DEPDIR)/xroar-ao_sdl2.Tpo -c -o sdl2/xroar-ao_sdl2.o `test -f 'sdl2/ao_sdl2.c' || echo '$(srcdir)/'`sdl2/ao_sdl2.c
@@ -3738,6 +4101,8 @@ distclean-generic:
 	-test . = "$(srcdir)" || $(am__rm_f) $(CONFIG_CLEAN_VPATH_FILES)
 	-$(am__rm_f) alsa/$(DEPDIR)/$(am__dirstamp)
 	-$(am__rm_f) alsa/$(am__dirstamp)
+	-$(am__rm_f) dragon/$(DEPDIR)/$(am__dirstamp)
+	-$(am__rm_f) dragon/$(am__dirstamp)
 	-$(am__rm_f) evdev/$(DEPDIR)/$(am__dirstamp)
 	-$(am__rm_f) evdev/$(am__dirstamp)
 	-$(am__rm_f) gtk2/$(DEPDIR)/$(am__dirstamp)
@@ -3764,6 +4129,8 @@ distclean-generic:
 	-$(am__rm_f) pulseaudio/$(am__dirstamp)
 	-$(am__rm_f) sdl2/$(DEPDIR)/$(am__dirstamp)
 	-$(am__rm_f) sdl2/$(am__dirstamp)
+	-$(am__rm_f) sdl3/$(DEPDIR)/$(am__dirstamp)
+	-$(am__rm_f) sdl3/$(am__dirstamp)
 	-$(am__rm_f) tcc1014/$(DEPDIR)/$(am__dirstamp)
 	-$(am__rm_f) tcc1014/$(am__dirstamp)
 	-$(am__rm_f) wasm/$(DEPDIR)/$(am__dirstamp)
@@ -3795,9 +4162,9 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/xroar-crc16.Po
 	-rm -f ./$(DEPDIR)/xroar-crc32.Po
 	-rm -f ./$(DEPDIR)/xroar-crclist.Po
+	-rm -f ./$(DEPDIR)/xroar-debug.Po
 	-rm -f ./$(DEPDIR)/xroar-deltados.Po
 	-rm -f ./$(DEPDIR)/xroar-dkbd.Po
-	-rm -f ./$(DEPDIR)/xroar-dragon.Po
 	-rm -f ./$(DEPDIR)/xroar-dragondos.Po
 	-rm -f ./$(DEPDIR)/xroar-events.Po
 	-rm -f ./$(DEPDIR)/xroar-filereq_cli.Po
@@ -3833,6 +4200,7 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/xroar-path.Po
 	-rm -f ./$(DEPDIR)/xroar-printer.Po
 	-rm -f ./$(DEPDIR)/xroar-ram.Po
+	-rm -f ./$(DEPDIR)/xroar-rom.Po
 	-rm -f ./$(DEPDIR)/xroar-rombank.Po
 	-rm -f ./$(DEPDIR)/xroar-romlist.Po
 	-rm -f ./$(DEPDIR)/xroar-rsdos.Po
@@ -3845,10 +4213,12 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/xroar-sound.Po
 	-rm -f ./$(DEPDIR)/xroar-spi65.Po
 	-rm -f ./$(DEPDIR)/xroar-spi_sdcard.Po
+	-rm -f ./$(DEPDIR)/xroar-symtab.Po
 	-rm -f ./$(DEPDIR)/xroar-tape.Po
 	-rm -f ./$(DEPDIR)/xroar-tape_cas.Po
 	-rm -f ./$(DEPDIR)/xroar-tape_sndfile.Po
 	-rm -f ./$(DEPDIR)/xroar-ui.Po
+	-rm -f ./$(DEPDIR)/xroar-vdg_pal.Po
 	-rm -f ./$(DEPDIR)/xroar-vdg_palette.Po
 	-rm -f ./$(DEPDIR)/xroar-vdisk.Po
 	-rm -f ./$(DEPDIR)/xroar-vdrive.Po
@@ -3859,6 +4229,13 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/xroar-xconfig.Po
 	-rm -f ./$(DEPDIR)/xroar-xroar.Po
 	-rm -f alsa/$(DEPDIR)/xroar-ao_alsa.Po
+	-rm -f dragon/$(DEPDIR)/xroar-coco.Po
+	-rm -f dragon/$(DEPDIR)/xroar-deluxecoco.Po
+	-rm -f dragon/$(DEPDIR)/xroar-dragon.Po
+	-rm -f dragon/$(DEPDIR)/xroar-dragon32.Po
+	-rm -f dragon/$(DEPDIR)/xroar-dragon64.Po
+	-rm -f dragon/$(DEPDIR)/xroar-dragonpro.Po
+	-rm -f dragon/$(DEPDIR)/xroar-immunity.Po
 	-rm -f evdev/$(DEPDIR)/xroar-js_evdev.Po
 	-rm -f gtk2/$(DEPDIR)/xroar-about.Po
 	-rm -f gtk2/$(DEPDIR)/xroar-common.Po
@@ -3912,6 +4289,13 @@ distclean: distclean-am
 	-rm -f sdl2/$(DEPDIR)/xroar-sdl_x11.Po
 	-rm -f sdl2/$(DEPDIR)/xroar-ui_sdl2.Po
 	-rm -f sdl2/$(DEPDIR)/xroar-vo_sdl2.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-ao_sdl3.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-common.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-joystick_sdl3.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-keyboard_sdl3.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-sdl_x11.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-ui_sdl3.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-vo_sdl3.Po
 	-rm -f tcc1014/$(DEPDIR)/xroar-font-gime.Po
 	-rm -f tcc1014/$(DEPDIR)/xroar-tcc1014.Po
 	-rm -f wasm/$(DEPDIR)/xroar-js_wasm.Po
@@ -3986,9 +4370,9 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/xroar-crc16.Po
 	-rm -f ./$(DEPDIR)/xroar-crc32.Po
 	-rm -f ./$(DEPDIR)/xroar-crclist.Po
+	-rm -f ./$(DEPDIR)/xroar-debug.Po
 	-rm -f ./$(DEPDIR)/xroar-deltados.Po
 	-rm -f ./$(DEPDIR)/xroar-dkbd.Po
-	-rm -f ./$(DEPDIR)/xroar-dragon.Po
 	-rm -f ./$(DEPDIR)/xroar-dragondos.Po
 	-rm -f ./$(DEPDIR)/xroar-events.Po
 	-rm -f ./$(DEPDIR)/xroar-filereq_cli.Po
@@ -4024,6 +4408,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/xroar-path.Po
 	-rm -f ./$(DEPDIR)/xroar-printer.Po
 	-rm -f ./$(DEPDIR)/xroar-ram.Po
+	-rm -f ./$(DEPDIR)/xroar-rom.Po
 	-rm -f ./$(DEPDIR)/xroar-rombank.Po
 	-rm -f ./$(DEPDIR)/xroar-romlist.Po
 	-rm -f ./$(DEPDIR)/xroar-rsdos.Po
@@ -4036,10 +4421,12 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/xroar-sound.Po
 	-rm -f ./$(DEPDIR)/xroar-spi65.Po
 	-rm -f ./$(DEPDIR)/xroar-spi_sdcard.Po
+	-rm -f ./$(DEPDIR)/xroar-symtab.Po
 	-rm -f ./$(DEPDIR)/xroar-tape.Po
 	-rm -f ./$(DEPDIR)/xroar-tape_cas.Po
 	-rm -f ./$(DEPDIR)/xroar-tape_sndfile.Po
 	-rm -f ./$(DEPDIR)/xroar-ui.Po
+	-rm -f ./$(DEPDIR)/xroar-vdg_pal.Po
 	-rm -f ./$(DEPDIR)/xroar-vdg_palette.Po
 	-rm -f ./$(DEPDIR)/xroar-vdisk.Po
 	-rm -f ./$(DEPDIR)/xroar-vdrive.Po
@@ -4050,6 +4437,13 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/xroar-xconfig.Po
 	-rm -f ./$(DEPDIR)/xroar-xroar.Po
 	-rm -f alsa/$(DEPDIR)/xroar-ao_alsa.Po
+	-rm -f dragon/$(DEPDIR)/xroar-coco.Po
+	-rm -f dragon/$(DEPDIR)/xroar-deluxecoco.Po
+	-rm -f dragon/$(DEPDIR)/xroar-dragon.Po
+	-rm -f dragon/$(DEPDIR)/xroar-dragon32.Po
+	-rm -f dragon/$(DEPDIR)/xroar-dragon64.Po
+	-rm -f dragon/$(DEPDIR)/xroar-dragonpro.Po
+	-rm -f dragon/$(DEPDIR)/xroar-immunity.Po
 	-rm -f evdev/$(DEPDIR)/xroar-js_evdev.Po
 	-rm -f gtk2/$(DEPDIR)/xroar-about.Po
 	-rm -f gtk2/$(DEPDIR)/xroar-common.Po
@@ -4103,6 +4497,13 @@ maintainer-clean: maintainer-clean-am
 	-rm -f sdl2/$(DEPDIR)/xroar-sdl_x11.Po
 	-rm -f sdl2/$(DEPDIR)/xroar-ui_sdl2.Po
 	-rm -f sdl2/$(DEPDIR)/xroar-vo_sdl2.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-ao_sdl3.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-common.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-joystick_sdl3.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-keyboard_sdl3.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-sdl_x11.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-ui_sdl3.Po
+	-rm -f sdl3/$(DEPDIR)/xroar-vo_sdl3.Po
 	-rm -f tcc1014/$(DEPDIR)/xroar-font-gime.Po
 	-rm -f tcc1014/$(DEPDIR)/xroar-tcc1014.Po
 	-rm -f wasm/$(DEPDIR)/xroar-js_wasm.Po

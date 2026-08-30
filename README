@@ -1,6 +1,19 @@
 XRoar - a Dragon and Tandy 8-bit computer emulator
-Copyright 2003-2025 Ciaran Anscomb <xroar@6809.org.uk>
+Copyright 2003-2026 Ciaran Anscomb <xroar@6809.org.uk>
 
+
+   XRoar is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation, either version 3 of the License, or (at your
+option) any later version.
+
+   XRoar is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+more details.
+
+   You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 Introduction
 ************
@@ -16,14 +29,13 @@ wide variety of platforms.  Emulated hardware includes:
    * DragonDOS, Delta and RS-DOS floppy disk controller cartridges.
    * Orchestra 90-CC stereo sound cartridge.
    * Games Master Cartridge, including the SN76489 sound chip.
-   * Glenside IDE cartridge, with IDE hard disk image support.
-   * NX32 and MOOH RAM expansions, with SPI and SD card image support.
+   * Glenside IDE cartridge.
+   * RAM expansions: NX32, MOOH, SAMx8 and iMMUnity.
 
    Other features include:
 
    * Raw and translated keyboard modes.
-   * Read and write cassette tape images.
-   * Read and write floppy disk images.
+   * Read and write cassette tape, floppy disk and block device images.
    * Becker port for communication with remote servers.
    * Save and load machine snapshots.
    * GDB target for remote debugging.
@@ -36,34 +48,19 @@ this form may provide a convenient way for users to run your Dragon
 software.  See XRoar Online (https://www.6809.org.uk/xroar/online/) for
 an example.
 
-   XRoar is free software; you can redistribute it and/or modify it
-under the terms of the GNU General Public License as published by the
-Free Software Foundation, either version 3 of the License, or (at your
-option) any later version.
-
-   XRoar is distributed in the hope that it will be useful, but WITHOUT
-ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-more details.
-
-   You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
-   This README contains extracts from the manual.  Binary packages
-contain the full manual as a PDF, which is also available from the XRoar
-home page (https://www.6809.org.uk/xroar/).
-
 Recent changes
 ==============
 
-Changes in version 1.8 include:
+Changes in version 1.12 include:
 
-   * HD mounting from drive control dialog.
-   * New MCX128 cartridge support for MC-10.
-   * CoCo 3 GIME behaviour fixes.
-   * CoCo 3 Monitor detect line asserted when RGB TV input selected.
-   * Becker port latency fixes.
-   * More flexible command-line trap options.
+   * Monochrome display support, contribute by Erik Gavriluk.  Select
+     from the TV Controls dialog, or with the '-vo-monochrome' options.
+   * XRoar will report CPU architecture and a list registers to GDB as a
+     _Target Description_.  With the '-gdb-pseudo-regs', it will include
+     extra state for the PIAs, SAM, SAMx8 or GIME for inspection or
+     manipulation by GDB. The 6803 CPU in the MC-10 is now also
+     supported.
+   * SDL 3 is supported.
 
    Previous changes in 1.x include:
 
@@ -72,20 +69,22 @@ Writes to images held in memory will overwrite the on-disk file when
 ejected (or quitting XRoar).  You can get the old file-preserving
 default behaviour back with '-no-disk-write-back'.
 
+   The SAMx8 (https://www.6809.org.uk/dragon/samx8/) is supported by
+specifying a Dragon 64 with '-machine-opt sam=samx8'.
+
+   Traps can trigger actions when certain user-specified conditions are
+met.  *Note Debugging options::.
+
    Gamepad mapping files can provide more consistent button layouts.
+*Note Gamepad mapping::.
 
    RAM organisation selection with '-ram-org', and initialisation
 pattern selection with '-ram-init'.
 
-   The '-ccr simulated' renderer is replaced with more CPU-intensive
-code that also handles PAL. The old NTSC-only renderer is still
-available using '-ccr partial'.
+   MCX128 cartridge support for MC-10.
 
-   Larger or smaller picture area can be selected, and XRoar can stretch
-60Hz output to reproduce the apparent aspect ratio seen on CRTs in those
-countries.
-
-   Many video options can be changed on the fly in a new TV Controls
+   The '-ccr simulated' renderer is more accurate, and there are many
+new video options.  These can be changed on the fly in a new TV Controls
 dialog.
 
    Screenshots in PNG format can be saved if XRoar is built with libpng.
@@ -93,9 +92,6 @@ dialog.
    More machines are emulated than in 0.x.  A new snapshot format that
 preserves more state was required to support these.  Old snapshots
 should still load for now, though this will likely be removed in time.
-
-   Tape emulation now supports manual pause control, required for using
-the MC-10 & Alice, as they have no remote tape motor control.
 
    HD/SD images are now specified with '-load-hd0' and '-load-hd1'.  IDE
 images with a header should be distinguished from headerless files by
@@ -207,17 +203,9 @@ copy your ROM images into '%LOCALAPPDATA%\XRoar\roms\'.
 installed the '.msi', by selecting XRoar from the start menu.
 
    You can also run XRoar from the command line, and it supports the
-same options as under Linux/Unix.  By default GUI applications under
-Windows have no access to a console, so run XRoar with '-C' as the very
-first option and it will first try to attach to the console of the
-parent process--that is, send text output to the shell window you have
-open--and if that fails, it will create its own console window.  This
-lets you see various notifications that can be useful when determining
-why something isn't working the way you expect.
-
-   For example, run 'xroar.exe -C --help' to display a list of the
-supported command line options.  Each of the command line options can
-also appear in a configuration file, which should be called
+same options as under Linux/Unix.  Run 'xroar.exe --help' to display a
+list of the supported command line options.  Each of the command line
+options can also appear in a configuration file, which should be called
 '%LOCALAPPDATA%\XRoar\xroar.conf'.  You can configure many defaults and
 even extra machines and cartridges in this file.  See *note Configuring
 XRoar:: for more details.
@@ -306,8 +294,8 @@ process should be very familiar.  The following process compiles XRoar
 and installs it into '/usr/local', like most other software built this
 way:
 
-     $ gzip -dc xroar-1.10.tar.gz | tar xvf -
-     $ cd xroar-1.10
+     $ gzip -dc xroar-1.12.tar.gz | tar xvf -
+     $ cd xroar-1.12
      $ ./configure
      $ make
      $ sudo make install

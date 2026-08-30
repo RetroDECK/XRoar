@@ -114,6 +114,7 @@ static void *ui_wasm_new(void *cfg) {
 	ui_messenger_join_group(uiwasm->msgr_client_id, ui_tag_cmp_fs, MESSENGER_NOTIFY_DELEGATE(wasm_ui_state_notify, uiwasm));
 	ui_messenger_join_group(uiwasm->msgr_client_id, ui_tag_cmp_fsc, MESSENGER_NOTIFY_DELEGATE(wasm_ui_state_notify, uiwasm));
 	ui_messenger_join_group(uiwasm->msgr_client_id, ui_tag_cmp_system, MESSENGER_NOTIFY_DELEGATE(wasm_ui_state_notify, uiwasm));
+	ui_messenger_join_group(uiwasm->msgr_client_id, ui_tag_monochrome, MESSENGER_NOTIFY_DELEGATE(wasm_ui_state_notify, uiwasm));
 	ui_messenger_join_group(uiwasm->msgr_client_id, ui_tag_cmp_colour_killer, MESSENGER_NOTIFY_DELEGATE(wasm_ui_state_notify, uiwasm));
 	ui_messenger_join_group(uiwasm->msgr_client_id, ui_tag_ccr, MESSENGER_NOTIFY_DELEGATE(wasm_ui_state_notify, uiwasm));
 	ui_messenger_join_group(uiwasm->msgr_client_id, ui_tag_picture, MESSENGER_NOTIFY_DELEGATE(wasm_ui_state_notify, uiwasm));
@@ -343,6 +344,10 @@ static void wasm_ui_state_notify(void *sptr, int tag, void *smsg) {
 		EM_ASM_({ ui_menu_select($0, $1); }, "cmp_system", value);
 		break;
 
+	case ui_tag_monochrome:
+		EM_ASM_({ ui_set_checkbox($0, $1); }, "monochrome", value);
+		break;
+
 	case ui_tag_cmp_colour_killer:
 		EM_ASM_({ ui_set_checkbox($0, $1); }, "cmp_colour_killer", value);
 		break;
@@ -569,7 +574,7 @@ void wasm_reset_tv_input(void) {
 // file.  This half-baked approach to file locking is probably fine for our
 // purposes.  It seems to work :)
 
-static _Bool lock_fetch(const char *file) {
+static bool lock_fetch(const char *file) {
 	WASM_DEBUG("lock_fetch(%s)\n", file);
 	sds lockfile = rehomed_path("/.lock", file);
 	int fd = open(lockfile, O_CREAT|O_EXCL|O_WRONLY, 0666);
@@ -703,7 +708,7 @@ static void wasm_wget_rom(const char *rom) {
 // been attempted.  If any weren't already downloaded, submits wasm_wget()
 // requests and returns false.
 
-_Bool wasm_ui_prepare_machine(struct machine_config *mc) {
+bool wasm_ui_prepare_machine(struct machine_config *mc) {
 	if (!mc) {
 		return 1;
 	}
@@ -726,7 +731,7 @@ _Bool wasm_ui_prepare_machine(struct machine_config *mc) {
 	return 0;
 }
 
-_Bool wasm_ui_prepare_cartridge(struct cart_config *cc) {
+bool wasm_ui_prepare_cartridge(struct cart_config *cc) {
 	if (!cc) {
 		return 1;
 	}
@@ -781,6 +786,7 @@ const struct {
 	{ "cmp_fs", ui_tag_cmp_fs },
 	{ "cmp_fsc", ui_tag_cmp_fsc },
 	{ "cmp_system", ui_tag_cmp_system },
+	{ "monochrome", ui_tag_monochrome },
 	{ "cmp_colour_killer", ui_tag_cmp_colour_killer },
 	{ "ccr", ui_tag_ccr },
 	{ "picture", ui_tag_picture },

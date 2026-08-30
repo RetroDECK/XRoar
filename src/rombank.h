@@ -33,6 +33,8 @@
 #include <stdint.h>
 #include <sys/types.h>
 
+#include "symtab.h"
+
 struct rombank_slot_file {
 	char *filename;  // absolute path
 	off_t offset;    // into file for this slot
@@ -46,6 +48,7 @@ struct rombank {
 
 	struct rombank_slot_file *slot;
 	uint32_t combined_crc32;
+	struct symtab symtab;
 
 	unsigned sshift;
 	unsigned smask;
@@ -64,8 +67,8 @@ void rombank_report(struct rombank *, const char *par, const char *name);
 // is set to true, the value pointed to by crc32 is not overwritten if the CRC
 // did not check.
 
-_Bool rombank_verify_crc(struct rombank *rb, const char *name, int slot,
-			 const char *crclist, _Bool force, uint32_t *crc32);
+bool rombank_verify_crc(struct rombank *rb, const char *name, int slot,
+			 const char *crclist, bool force, uint32_t *crc32);
 
 // Load ROM image.
 

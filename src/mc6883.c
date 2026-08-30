@@ -2,7 +2,7 @@
  *
  *  \brief Motorola SN74LS783/MC6883 Synchronous Address Multiplexer.
  *
- *  \copyright Copyright 2003-2025 Ciaran Anscomb
+ *  \copyright Copyright 2003-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -32,6 +32,7 @@
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "array.h"
 #include "delegate.h"
@@ -44,11 +45,12 @@
 // Constants for address multiplexer
 // SAM Data Sheet,
 //   Figure 6 - Signal routing for address multiplexer
+// Index 4 is used to represent 16Kx4 configuration for the '785.
 
-static uint16_t const ram_row_masks[4] = { 0x7f, 0x7f, 0xff, 0xff };
-static uint8_t const ram_col_shifts[4] = { 6, 7, 8, 8 };
-static uint16_t const ram_col_masks[4] = { 0x3f, 0x7f, 0xff, 0xff };
-static uint16_t const ram_ras1_bits[4] = { 0x1000, 0x4000, 0, 0 };
+static uint16_t const ram_row_masks[5] = { 0x7f, 0x7f, 0xff, 0xff, 0xff };
+static uint8_t const ram_col_shifts[5] = { 6, 7, 8, 8, 7 };
+static uint16_t const ram_col_masks[5] = { 0x3f, 0x7f, 0xff, 0xff, 0x7f };
+static uint16_t const ram_ras1_bits[5] = { 0x1000, 0x4000, 0, 0, 0x4000 };
 
 // VDG X & Y divider configurations and HSync clear mode.
 
@@ -74,8 +76,8 @@ static const int vdg_hclrs[8] = {  CLR4, CLR3, CLR4, CLR3, CLR4, CLR3, CLR4, CLR
 
 struct vcounter {
 	uint16_t value;
-	_Bool input;
-	_Bool output;
+	bool input;
+	bool output;
 	uint16_t val_mod;
 	uint16_t out_mask;
 	int input_from;
@@ -137,7 +139,7 @@ struct MC6883_private {
 	uint16_t F;
 
 	// P: Page bit.
-	_Bool P;
+	bool P;
 
         // R: MPU rate.
         unsigned R;
@@ -146,15 +148,15 @@ struct MC6883_private {
         unsigned M;
 
 	// TY: Map type.  0 selects 32K RAM, 32K ROM.  1 selects 64K RAM.
-	_Bool TY;
+	bool TY;
 
 	// -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 	// -- Timing
 
-	_Bool mpu_rate_fast;
-	_Bool mpu_rate_ad;
-	_Bool running_fast;
-	_Bool extend_slow_cycle;
+	bool mpu_rate_fast;
+	bool mpu_rate_ad;
+	bool running_fast;
+	bool extend_slow_cycle;
 
 	// -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 	// -- Address multiplexer
@@ -180,6 +182,11 @@ struct MC6883_private {
 
 	int clr_mode;  // end of line clear mode: CLR4, CLR3 or CLRN
 	struct vcounter vcounter[NUM_VCOUNTERS];
+
+	// -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+	// -- Variant
+
+	bool want_785;
 
 };
 
@@ -240,10 +247,12 @@ static struct ser_struct ser_struct_mc6883[] = {
 	SER_ID_STRUCT_SUBSTRUCT(25, struct MC6883_private, vcounter[VC_YDIV2], &vcounter_ser_struct_data),
 	SER_ID_STRUCT_SUBSTRUCT(26, struct MC6883_private, vcounter[VC_XDIV3], &vcounter_ser_struct_data),
 	SER_ID_STRUCT_SUBSTRUCT(27, struct MC6883_private, vcounter[VC_XDIV2], &vcounter_ser_struct_data),
+
+	SER_ID_STRUCT_ELEM(38, struct MC6883_private, want_785),
 };
 
-static _Bool mc6883_read_elem(void *sptr, struct ser_handle *sh, int tag);
-static _Bool mc6883_write_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool mc6883_read_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool mc6883_write_elem(void *sptr, struct ser_handle *sh, int tag);
 
 static const struct ser_struct_data mc6883_ser_struct_data = {
 	.elems = ser_struct_mc6883,
@@ -260,25 +269,32 @@ static void update_from_register(struct MC6883_private *);
 // SAM part creation
 
 static struct part *mc6883_allocate(void);
-static _Bool mc6883_finish(struct part *p);
+static bool mc6883_finish(struct part *p);
 
 static void mc6883_reset(struct MC6883 *);
-static void mc6883_mem_cycle(void *, _Bool RnW, uint16_t A);
-static unsigned mc6883_decode(struct MC6883 *, _Bool RnW, uint16_t A);
-static void mc6883_vdg_hsync(struct MC6883 *, _Bool level);
-static void mc6883_vdg_fsync(struct MC6883 *, _Bool level);
+static int mc6883_mem_cycle(void *, bool RnW, uint16_t A);
+static unsigned mc6883_decode(struct MC6883 *, bool RnW, uint16_t A);
+static void mc6883_vdg_hsync(struct MC6883 *, bool level);
+static void mc6883_vdg_fsync(struct MC6883 *, bool level);
 static int mc6883_vdg_bytes(struct MC6883 *, int nbytes);
-static void mc6883_set_register(struct MC6883 *, unsigned value);
-static unsigned mc6883_get_register(struct MC6883 *);
 
 static const struct partdb_entry_funcs mc6883_funcs = {
 	.allocate = mc6883_allocate,
 	.finish = mc6883_finish,
 
 	.ser_struct_data = &mc6883_ser_struct_data,
+
+	.is_a = mc6883_is_a,
 };
 
 const struct partdb_entry mc6883_part = { .name = "SN74LS783", .description = "Motorola | SN74LS783/MC6883 SAM", .funcs = &mc6883_funcs };
+
+const struct partdb_entry sn74ls785_part = { .name = "SN74LS785", .description = "Motorola | SN74LS785 SAM", .funcs = &mc6883_funcs };
+
+static const struct debug_feature mc6883_feature;
+static const struct debug_feature *features[] = { &mc6883_feature };
+static uint32_t mc6883_get_register(void *sptr, int n);
+static void mc6883_set_register(void *sptr, int n, uint32_t v);
 
 static struct part *mc6883_allocate(void) {
 	struct MC6883_private *sam = part_new(sizeof(*sam));
@@ -287,7 +303,6 @@ static struct part *mc6883_allocate(void) {
 
 	*sam = (struct MC6883_private){0};
 
-	sam->public.cpu_cycle = DELEGATE_DEFAULT3(void, int, bool, uint16);
 	sam->public.vdg_update = DELEGATE_DEFAULT0(void);
 
 	samp->reset = mc6883_reset;
@@ -296,8 +311,11 @@ static struct part *mc6883_allocate(void) {
 	samp->vdg_hsync = mc6883_vdg_hsync;
 	samp->vdg_fsync = mc6883_vdg_fsync;
 	samp->vdg_bytes = mc6883_vdg_bytes;
-	samp->set_register = mc6883_set_register;
-	samp->get_register = mc6883_get_register;
+
+	samp->debug.part.nfeatures = ARRAY_N_ELEMENTS(features);
+	samp->debug.part.feature = features;
+	samp->debug.part.get_register = DELEGATE_AS1(uint32, int, mc6883_get_register, sam);
+	samp->debug.part.set_register = DELEGATE_AS2(void, int, uint32, mc6883_set_register, sam);
 
 	// Set up VDG address divider sources.  Set initial Vprev=7 so that first
 	// call to reset() changes them.
@@ -312,21 +330,27 @@ static struct part *mc6883_allocate(void) {
 	return p;
 }
 
-static _Bool mc6883_finish(struct part *p) {
+static bool mc6883_finish(struct part *p) {
 	struct MC6883_private *sam = (struct MC6883_private *)p;
+	sam->want_785 = part_is_a(p, "SN74LS785");
 	sam->Vprev = sam->V;
 	update_vcounter_inputs(sam);
 	update_from_register(sam);
 	return 1;
 }
 
-static _Bool mc6883_read_elem(void *sptr, struct ser_handle *sh, int tag) {
+bool mc6883_is_a(struct part *p, const char *name) {
+	(void)p;
+	return strcmp(name, "SN74LS783") == 0;
+}
+
+static bool mc6883_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	struct MC6883_private *sam = sptr;
 	switch (tag) {
 	case MC6883_SER_REG:
 		{
 			uint16_t reg = ser_read_vuint32(sh);
-			mc6883_set_register(&sam->public, reg);
+			mc6883_set_register(&sam->public, 0, reg);
 		}
 		break;
 
@@ -360,7 +384,7 @@ static _Bool mc6883_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	return 1;
 }
 
-static _Bool mc6883_write_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool mc6883_write_elem(void *sptr, struct ser_handle *sh, int tag) {
 	struct MC6883_private *sam = sptr;
 	(void)sam;
 	(void)sh;
@@ -387,7 +411,7 @@ static _Bool mc6883_write_elem(void *sptr, struct ser_handle *sh, int tag) {
 static void mc6883_reset(struct MC6883 *samp) {
 	struct MC6883_private *sam = (struct MC6883_private *)samp;
 
-	mc6883_set_register(samp, 0);
+	mc6883_set_register(sam, 0, 0);
 	mc6883_vdg_fsync(samp, 1);
 	sam->running_fast = 0;
 	sam->extend_slow_cycle = 0;
@@ -412,38 +436,56 @@ static void mc6883_reset(struct MC6883 *samp) {
 static uint8_t const io_S[8] = { 4, 5, 6, 7, 7, 7, 7, 2 };
 static uint8_t const data_S[8] = { 7, 7, 7, 7, 1, 2, 3, 3 };
 
-static void mc6883_mem_cycle(void *sptr, _Bool RnW, uint16_t A) {
+static int mc6883_mem_cycle(void *sptr, bool RnW, uint16_t A) {
 	struct MC6883 *samp = sptr;
 	struct MC6883_private *sam = (struct MC6883_private *)samp;
 	int ncycles;
-	_Bool fast_cycle;
-	_Bool want_register_update = 0;
+	bool fast_cycle;
+	bool want_register_update = 0;
 
-	_Bool is_FFxx    = ((A >> 8) & 0xff) == 0xff;
-	_Bool is_IO0     = is_FFxx && ((A >> 5) & 0x7) == 0x0;  // FF0x and FF1x
-	_Bool is_IO1     = is_FFxx && ((A >> 5) & 0x7) == 0x1;  // FF2x and FF3x
-	_Bool is_IO2     = is_FFxx && ((A >> 5) & 0x7) == 0x2;  // FF4x and FF5x
-	_Bool is_SAM_REG = is_FFxx && ((A >> 5) & 0x7) == 0x6;  // FFCx and FFDx
-	_Bool is_IRQ_VEC = is_FFxx && ((A >> 5) & 0x7) == 0x7;  // FFEx and FFFx
+	bool is_FFxx    = ((A >> 8) & 0xff) == 0xff;
+	bool is_IO0     = is_FFxx && ((A >> 5) & 0x7) == 0x0;  // FF0x and FF1x
+	bool is_IO1     = is_FFxx && ((A >> 5) & 0x7) == 0x1;  // FF2x and FF3x
+	bool is_IO2     = is_FFxx && ((A >> 5) & 0x7) == 0x2;  // FF4x and FF5x
+	bool is_SAM_REG = is_FFxx && ((A >> 5) & 0x7) == 0x6;  // FFCx and FFDx
+	bool is_IRQ_VEC = is_FFxx && ((A >> 5) & 0x7) == 0x7;  // FFEx and FFFx
 
-	_Bool is_8xxx = ((A >> 13) & 0x7) == 0x4;
-	_Bool is_Axxx = ((A >> 13) & 0x7) == 0x5;
-	_Bool is_Cxxx = ((A >> 14) & 0x3) == 0x3 && !is_FFxx;
-	_Bool is_upper_32K = is_8xxx || is_Axxx || is_Cxxx;
+	bool is_8xxx = ((A >> 13) & 0x7) == 0x4;
+	bool is_Axxx = ((A >> 13) & 0x7) == 0x5;
+	bool is_Cxxx = ((A >> 14) & 0x3) == 0x3 && !is_FFxx;
+	bool is_upper_32K = is_8xxx || is_Axxx || is_Cxxx;
 
-	_Bool is_RAM = !(A & 0x8000) || (sam->TY && !is_FFxx);
+	bool is_RAM = !(A & 0x8000) || (sam->TY && !is_FFxx);
 
-	if (is_IO0) samp->S = 0x4;
-	else if (is_IO1) samp->S = 0x5;
-	else if (is_IO2) samp->S = 0x6;
-	else if (is_IRQ_VEC) samp->S = 0x2;
-	else if (is_FFxx) samp->S = 0x7;
-	else if (is_upper_32K && sam->TY && RnW) samp->S = 0x0;
-	else if (is_8xxx) samp->S = 0x1;
-	else if (is_Axxx) samp->S = 0x2;
-	else if (is_Cxxx) samp->S = 0x3;
-	else if (RnW) samp->S = 0x0;
-	else samp->S = 0x7;
+	if (!sam->want_785) {
+		// Regular '783 behaviour
+		if (is_IO0) samp->S = 0x4;
+		else if (is_IO1) samp->S = 0x5;
+		else if (is_IO2) samp->S = 0x6;
+		else if (is_IRQ_VEC) samp->S = 0x2;
+		else if (is_FFxx) samp->S = 0x7;
+		else if (is_upper_32K && sam->TY && RnW) samp->S = 0x0;
+		else if (is_8xxx) samp->S = 0x1;
+		else if (is_Axxx) samp->S = 0x2;
+		else if (is_Cxxx) samp->S = 0x3;
+		else if (RnW) samp->S = 0x0;
+		else samp->S = 0x7;
+	} else {
+		// Variant '785 behaviour
+		if (is_IO0) samp->S = 0x4;
+		else if (is_IO1) samp->S = 0x5;
+		else if (is_IO2) samp->S = 0x6;
+		else if (is_IRQ_VEC && !RnW) samp->S = 0x7;
+		else if (is_IRQ_VEC) samp->S = 0x2;
+		else if (is_FFxx) samp->S = 0x7;
+		else if (is_upper_32K && sam->TY && RnW) samp->S = 0x0;
+		else if (is_upper_32K && sam->TY) samp->S = 0x7;
+		else if (is_8xxx) samp->S = 0x1;
+		else if (is_Axxx) samp->S = 0x2;
+		else if (is_Cxxx) samp->S = 0x3;
+		else if (RnW) samp->S = 0x0;
+		else samp->S = 0x7;
+	}
 
 	samp->nWE = is_RAM ? RnW : 1;
 	samp->RAS0 = samp->RAS1 = 0;
@@ -478,8 +520,8 @@ static void mc6883_mem_cycle(void *sptr, _Bool RnW, uint16_t A) {
 	}
 
 	if (is_RAM) {
-		samp->RAS1 = is_RAM && A & sam->ram_ras1_bit;
-		samp->RAS0 = is_RAM && !samp->RAS1;
+		samp->RAS1 = sam->ram_ras1 && is_RAM && (A & sam->ram_ras1_bit);
+		samp->RAS0 = is_RAM && !(A & sam->ram_ras1_bit);
 		samp->Zrow = RAM_TRANSLATE_ROW(A);
 		samp->Zcol = RAM_TRANSLATE_COL(A);
 	}
@@ -514,18 +556,17 @@ static void mc6883_mem_cycle(void *sptr, _Bool RnW, uint16_t A) {
 		}
 	}
 
-	DELEGATE_CALL(samp->cpu_cycle, ncycles, RnW, A);
-
 	if (want_register_update) {
 		update_from_register(sam);
 	}
 
+	return ncycles;
 }
 
 // Just the address decode from mc6883_mem_cycle().  Used to verify that a
 // breakpoint refers to ROM.
 
-static unsigned mc6883_decode(struct MC6883 *samp, _Bool RnW, uint16_t A) {
+static unsigned mc6883_decode(struct MC6883 *samp, bool RnW, uint16_t A) {
 	const struct MC6883_private *sam = (struct MC6883_private *)samp;
 	if ((A >> 8) == 0xff) {
 		// I/O area
@@ -539,8 +580,8 @@ static unsigned mc6883_decode(struct MC6883 *samp, _Bool RnW, uint16_t A) {
 static void vcounter_set(struct MC6883_private *sam, int i, int val);
 
 static void vcounter_update(struct MC6883_private *sam, int i) {
-	_Bool old_input = sam->vcounter[i].input;
-	_Bool new_input = sam->vcounter[sam->vcounter[i].input_from].output;
+	bool old_input = sam->vcounter[i].input;
+	bool new_input = sam->vcounter[sam->vcounter[i].input_from].output;
 	if (new_input != old_input) {
 		sam->vcounter[i].input = new_input;
 		if (!new_input) {
@@ -559,7 +600,7 @@ static void vcounter_set(struct MC6883_private *sam, int i, int val) {
 	}
 }
 
-static void mc6883_vdg_hsync(struct MC6883 *samp, _Bool level) {
+static void mc6883_vdg_hsync(struct MC6883 *samp, bool level) {
 	struct MC6883_private *sam = (struct MC6883_private *)samp;
 	if (level)
 		return;
@@ -602,7 +643,7 @@ static inline void vcounter_reset(struct MC6883_private *sam, int i) {
 	sam->vcounter[i].output = 0;
 }
 
-static void mc6883_vdg_fsync(struct MC6883 *samp, _Bool level) {
+static void mc6883_vdg_fsync(struct MC6883 *samp, bool level) {
 	struct MC6883_private *sam = (struct MC6883_private *)samp;
 	if (!level) {
 		return;
@@ -663,28 +704,6 @@ static int mc6883_vdg_bytes(struct MC6883 *samp, int nbytes) {
 	vcounter_set(sam, VC_B3_0, 15);  // in case rising edge of b3 was skipped
 	vcounter_set(sam, VC_B3_0, 0);  // falling edge of b3
 	return nbytes;
-}
-
-static void mc6883_set_register(struct MC6883 *samp, unsigned value) {
-	struct MC6883_private *sam = (struct MC6883_private *)samp;
-	sam->V = value & 7;
-	sam->F = (value << 6) & 0xfe00;
-	sam->P = (value >> 10) & 1;
-	sam->R = (value >> 11) & 3;
-	sam->M = (value >> 13) & 3;
-	sam->TY = (value >> 15) & 1;
-	update_from_register(sam);
-}
-
-static unsigned mc6883_get_register(struct MC6883 *samp) {
-	struct MC6883_private *sam = (struct MC6883_private *)samp;
-	unsigned value = sam->V & 7;
-	value |= (sam->F & 0xfe00) >> 6;
-	value |= (sam->P ? 0x0400 : 0);
-	value |= (sam->R << 11);
-	value |= (sam->M << 13);
-	value |= (sam->TY ? 0x8000 : 0);
-	return value;
 }
 
 static void update_vcounter_inputs(struct MC6883_private *sam) {
@@ -792,19 +811,25 @@ static void update_from_register(struct MC6883_private *sam) {
 		vcounter_update(sam, VC_B4);
 	}
 
-	sam->ram_row_mask = ram_row_masks[sam->M];
-	sam->ram_col_shift = ram_col_shifts[sam->M];
-	sam->ram_col_mask = ram_col_masks[sam->M];
-	sam->ram_ras1_bit = ram_ras1_bits[sam->M];
-	switch (sam->M) {
+	int msize = sam->M;
+	if (sam->want_785 && msize == 1 && sam->P) {
+		// Special-case 16Kx4 selection on '785
+		msize = 4;
+	}
+	sam->ram_row_mask = ram_row_masks[msize];
+	sam->ram_col_shift = ram_col_shifts[msize];
+	sam->ram_col_mask = ram_col_masks[msize];
+	sam->ram_ras1_bit = ram_ras1_bits[msize];
+	switch (msize) {
 	case 0: // 4K
-	case 1: // 16K
+	case 1: // 16K x 1
 		sam->ram_page_bit = 0;
 		sam->ram_ras1 = 0x80;
 		break;
 	default:
 	case 2:
 	case 3: // 64K
+	case 4: // 16K x 4
 		sam->ram_page_bit = sam->P ? 0x80 : 0;
 		sam->ram_ras1 = 0;
 		break;
@@ -813,4 +838,69 @@ static void update_from_register(struct MC6883_private *sam) {
 	sam->mpu_rate_fast = sam->R & 0x2;
 	// XXX it isn't as simple as this
 	sam->mpu_rate_ad = !sam->TY && (sam->R & 0x1);
+}
+
+// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+static const struct debug_feature_field feature_type_mc6883_fields[] = {
+	{ .name = "V", .start = 0, .end = 2, .type = &debug_feature_type_uint8 },
+	{ .name = "F", .start = 3, .end = 9, .type = &debug_feature_type_uint8 },
+	{ .name = "P1", .start = 10, .end = 10, .type = &debug_feature_type_uint8 },
+	{ .name = "R", .start = 11, .end = 12, .type = &debug_feature_type_uint8 },
+	{ .name = "M", .start = 13, .end = 14, .type = &debug_feature_type_uint8 },
+	{ .name = "TY", .start = 15, .end = 15, .type = &debug_feature_type_uint8 },
+};
+
+static const struct debug_feature_type feature_type_mc6883 = {
+	.type = debug_feature_base_type_struct,
+	.id = "mc6883",
+	.size = 2,
+	.as_struct = {
+		.nfields = ARRAY_N_ELEMENTS(feature_type_mc6883_fields),
+		.field = feature_type_mc6883_fields
+	}
+};
+
+static const struct debug_feature_type *feature_types[] = {
+	&feature_type_mc6883,
+};
+
+static const struct debug_feature_reg feature_regs[] = {
+	{ .name = "sam", .bitsize = 16, .type = &feature_type_mc6883, .group = "sam" },
+};
+
+static const struct debug_feature mc6883_feature = {
+	"uk.org.6809.gdb.mc6883",
+	.ntypes = ARRAY_N_ELEMENTS(feature_types), .type = feature_types,
+	.nregs = ARRAY_N_ELEMENTS(feature_regs), .reg = feature_regs
+};
+
+static uint32_t mc6883_get_register(void *sptr, int n) {
+	struct MC6883_private *sam = sptr;
+
+	if (n != 0)
+		return (uint32_t)-1;
+
+	unsigned v = sam->V & 7;
+	v |= (sam->F & 0xfe00) >> 6;
+	v |= (sam->P ? 0x0400 : 0);
+	v |= (sam->R << 11);
+	v |= (sam->M << 13);
+	v |= (sam->TY ? 0x8000 : 0);
+	return v;
+}
+
+static void mc6883_set_register(void *sptr, int n, uint32_t v) {
+	struct MC6883_private *sam = sptr;
+
+	if (n != 0)
+		return;
+
+	sam->V = v & 7;
+	sam->F = (v << 6) & 0xfe00;
+	sam->P = (v >> 10) & 1;
+	sam->R = (v >> 11) & 3;
+	sam->M = (v >> 13) & 3;
+	sam->TY = (v >> 15) & 1;
+	update_from_register(sam);
 }

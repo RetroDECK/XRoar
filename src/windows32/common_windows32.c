@@ -2,7 +2,7 @@
  *
  *  \brief Windows user-interface common functions.
  *
- *  \copyright Copyright 2006-2024 Ciaran Anscomb
+ *  \copyright Copyright 2006-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -32,8 +32,6 @@
 #include "windows32/common_windows32.h"
 #include "windows32/guicon.h"
 
-HWND windows32_main_hwnd = NULL;
-
 /** A console window is created if requested, thus this should be called _after_
  * processing options that may call for a console, but _before_ generating any
  * output that should go to that console.
@@ -42,9 +40,18 @@ HWND windows32_main_hwnd = NULL;
  * code work.
  */
 
-int windows32_init(_Bool alloc_console) {
-	if (alloc_console) {
-		redirect_io_to_console(1024);
+int windows32_init(int alloc_console) {
+	if (alloc_console != 0) {
+		// If not explicitly turned off with -no-C, try and attach to
+		// parent's console.
+		windows32_attach_to_parent_console();
+		if (alloc_console > 0) {
+			// If -C specified, this will allocate a console if the
+			// above failed.
+			windows32_ensure_console();
+		}
+		// Redirect IO to console if one was acquired.
+		windows32_redirect_io_to_console();
 	}
 	// Windows needs this to do networking
 	WORD wVersionRequested;

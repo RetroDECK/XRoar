@@ -268,6 +268,8 @@ RC_VER_MINOR = @RC_VER_MINOR@
 SDL2_CONFIG = @SDL2_CONFIG@
 SDL2_FRAMEWORK = @SDL2_FRAMEWORK@
 SDL2_IMAGE_LIBS = @SDL2_IMAGE_LIBS@
+SDL3_CFLAGS = @SDL3_CFLAGS@
+SDL3_LIBS = @SDL3_LIBS@
 SDL_CFLAGS = @SDL_CFLAGS@
 SDL_LIBS = @SDL_LIBS@
 SET_MAKE = @SET_MAKE@
@@ -343,7 +345,7 @@ target_alias = @target_alias@
 top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
-EXTRA_DIST = hkbd_lang_tables.pl keycodes/macintosh win2rc \
+EXTRA_DIST = hkbd_lang_tables.pl html2man.pl keycodes/macintosh win2rc \
 	xkb_to_hk_scancode.pl
 font2c_CFLAGS = $(SDL_CFLAGS)
 font2c_LDADD = $(SDL_LIBS) $(SDL2_IMAGE_LIBS)

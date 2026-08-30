@@ -2,7 +2,7 @@
  *
  *  \brief Cassette tape support.
  *
- *  \copyright Copyright 2003-2025 Ciaran Anscomb
+ *  \copyright Copyright 2003-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -37,8 +37,6 @@
 #include "fs.h"
 #include "logging.h"
 #include "machine.h"
-#include "mc6801/mc6801.h"
-#include "mc6809/mc6809.h"
 #include "messenger.h"
 #include "part.h"
 #include "snapshot.h"
@@ -59,9 +57,9 @@ struct tape_interface_private {
 	struct machine *machine;
 	struct ui_interface *ui;
 
-	struct debug_cpu *debug_cpu;
-	_Bool is_6809;
-	_Bool is_6803;
+	int regno_cc;
+	int regno_a;
+	int regno_x;
 	struct {
 		uint16_t pwcount;
 		uint16_t bcount;
@@ -72,13 +70,14 @@ struct tape_interface_private {
 		uint16_t motor_delay;
 	} addr;
 
+	int bsr_cycles;
 	int short_leader_threshold;
 	int initial_motor_delay;
 
-	_Bool tape_fast;
-	_Bool tape_pad_auto;
-	_Bool tape_rewrite;
-	_Bool short_leader;
+	bool tape_fast;
+	bool tape_pad_auto;
+	bool tape_rewrite;
+	bool short_leader;
 
 	int in_pulse;
 	int in_pulse_width;
@@ -86,13 +85,13 @@ struct tape_interface_private {
 	int skip_ncycles;
 
 	uint8_t last_tape_output;
-	_Bool playing;  // manual motor control
-	_Bool motor;  // automatic motor control
+	bool playing;  // manual motor control
+	bool motor;  // automatic motor control
 
 	struct {
 		// Whether a sync byte has been detected yet.  If false, we're still
 		// reading the leader.
-		_Bool have_sync;
+		bool have_sync;
 		// Amount of leader bytes to write when the next sync byte is detected
 		int leader_count;
 		// Track number of bits written and keep things byte-aligned
@@ -101,7 +100,7 @@ struct tape_interface_private {
 		int sremain;
 		// Was the last thing rewritten silence?  If so, any subsequent motor
 		// events won't trigger a trailer byte.
-		_Bool silence;
+		bool silence;
 
 		// Input pulse buffer during sync.  When synced, contents will
 		// be analysed for average pulse widths then writes will use
@@ -109,7 +108,7 @@ struct tape_interface_private {
 		int pulse_buffer_index;
 		int pulse_buffer[PULSE_BUFFER_SIZE];
 
-		_Bool have_pulse_widths;
+		bool have_pulse_widths;
 		int bit0_pwt;
 		int bit1_pwt;
 	} rewrite;
@@ -125,10 +124,10 @@ static void tape_ui_set_tape_flag(void *, int tag, void *smsg);
 static void update_motor(struct tape_interface_private *tip);
 
 static void rewrite_tape_desync(struct tape_interface_private *tip, int leader);
-static void rewrite_sync(void *sptr);
-static void rewrite_bitin(void *sptr);
-static void rewrite_tape_on(void *sptr);
-static void rewrite_end_of_block(void *sptr);
+static void rewrite_sync(void *sptr, bool RnW, uint32_t A);
+static void rewrite_bitin(void *sptr, bool RnW, uint32_t A);
+static void rewrite_tape_on(void *sptr, bool RnW, uint32_t A);
+static void rewrite_end_of_block(void *sptr, bool RnW, uint32_t A);
 
 static void set_breakpoints(struct tape_interface_private *tip);
 
@@ -305,7 +304,7 @@ void tape_interface_free(struct tape_interface *ti) {
 void tape_interface_connect_machine(struct tape_interface *ti, struct machine *m) {
 	struct tape_interface_private *tip = (struct tape_interface_private *)ti;
 
-	_Bool is_dragon = 0;
+	bool is_dragon = 0;
 	if (strcmp(m->config->architecture, "dragon32") == 0
 	    || strcmp(m->config->architecture, "dragon64") == 0) {
 		is_dragon = 1;
@@ -313,38 +312,31 @@ void tape_interface_connect_machine(struct tape_interface *ti, struct machine *m
 
 	tip->machine = m;
 
-	tip->debug_cpu = (struct debug_cpu *)part_component_by_id_is_a((struct part *)m, "CPU", "DEBUG-CPU");
-	tip->is_6809 = part_is_a(&tip->debug_cpu->part, "MC6809");
-	tip->is_6803 = part_is_a(&tip->debug_cpu->part, "MC6803");
+	struct part *cpu = part_component_by_id_is_a((struct part *)m, "CPU", "DEBUG-CPU");
+	bool is_6809 = part_is_a(cpu, "MC6809");
+	tip->bsr_cycles = is_6809 ? 7 : 6;
+	tip->regno_cc = debug_register_by_name(m->debug.target, "cc");
+	tip->regno_a = debug_register_by_name(m->debug.target, "a");
+	tip->regno_x = debug_register_by_name(m->debug.target, "x");
 
 	tip->short_leader_threshold = is_dragon ? 114 : 130;
+	tip->initial_motor_delay = is_dragon ? 5 : 0;
 
-	if (tip->is_6809) {
-		tip->addr.pwcount = is_dragon ? 0x0082 : 0x0083;
-		tip->addr.bcount = is_dragon ? 0x0083 : 0x0082;
-		tip->addr.bphase = 0x0084;
-		tip->addr.minpw1200 = is_dragon ? 0x0093 : 0x0091;
-		tip->addr.maxpw1200 = is_dragon ? 0x0094 : 0x0090;
-		tip->addr.mincw1200 = is_dragon ? 0x0092 : 0x008f;
-		tip->initial_motor_delay = is_dragon ? 5 : 0;
-		tip->addr.motor_delay = is_dragon ? 0x0095 : 0x008a;
-	} else if (tip->is_6803) {
-		tip->addr.pwcount = 0x427d;
-		tip->addr.bcount = 0x427c;
-		tip->addr.bphase = 0x427e;
-		tip->addr.minpw1200 = 0x422e;
-		tip->addr.maxpw1200 = 0x422d;
-		tip->addr.mincw1200 = 0x422c;
-	}
+	tip->addr.pwcount = tip->machine->debug.get_symbol(tip->machine, "tape.pwcount");
+	tip->addr.bcount = tip->machine->debug.get_symbol(tip->machine, "tape.bcount");
+	tip->addr.bphase = tip->machine->debug.get_symbol(tip->machine, "tape.bphase");
+	tip->addr.minpw1200 = tip->machine->debug.get_symbol(tip->machine, "tape.minpw1200");
+	tip->addr.maxpw1200 = tip->machine->debug.get_symbol(tip->machine, "tape.maxpw1200");
+	tip->addr.mincw1200 = tip->machine->debug.get_symbol(tip->machine, "tape.mincw1200");
+	tip->addr.motor_delay = tip->machine->debug.get_symbol(tip->machine, "tape.motor_delay");
 
-	ti->update_audio = DELEGATE_AS1(void, float, m->get_interface(m, "tape-update-audio"), m);
+	ti->update_audio = *(DELEGATE_T1(void, float) *)m->get_interface(m, "tape-update-audio");
 	DELEGATE_CALL(ti->update_audio, 0.5);
 }
 
 void tape_interface_disconnect_machine(struct tape_interface *ti) {
 	struct tape_interface_private *tip = (struct tape_interface_private *)ti;
 	tip->machine = NULL;
-	tip->debug_cpu = NULL;
 	ti->update_audio = DELEGATE_DEFAULT1(void, float);
 }
 
@@ -700,16 +692,18 @@ void tape_close_writing(struct tape_interface *ti) {
 // MC-10 has no remote control, so for autorun, support a rom hook to press
 // play at an appropriate time.
 
-static void press_play(void *sptr);
+static void press_play(void *sptr, bool RnW, uint32_t A);
 
-static struct machine_bp bp_list_press_play[] = {
-	BP_MC10_ROM(.address = 0xff4e, .handler = DELEGATE_INIT(press_play, NULL) ),
+static struct machine_bp_entry bp_list_press_play[] = {
+	{ "CSRDON", press_play },
 };
 
-static void press_play(void *sptr) {
+static void press_play(void *sptr, bool RnW, uint32_t A) {
 	struct tape_interface_private *tip = sptr;
+	(void)RnW;
+	(void)A;
 	ui_update_state(-1, ui_tag_tape_playing, 1, NULL);
-	machine_bp_remove_list(tip->machine, bp_list_press_play);
+	machine_remove_breakpoint_list(tip->machine, bp_list_press_play, tip);
 }
 
 int tape_autorun(struct tape_interface *ti, const char *filename) {
@@ -726,7 +720,7 @@ int tape_autorun(struct tape_interface *ti, const char *filename) {
 	}
 
 	int type = f->type;
-	_Bool done = 0;
+	bool done = 0;
 
 	if (logging.debug_file & LOG_FILE_TAPE_FNBLOCK) {
 		sds name = sdsx_quote_str(f->name);
@@ -772,7 +766,7 @@ int tape_autorun(struct tape_interface *ti, const char *filename) {
 
 	// Otherwise, use a simple heuristic:
 	if (!done) {
-		_Bool need_exec = (type == 2 && f->load_address >= 0x01a9);
+		bool need_exec = (type == 2 && f->load_address >= 0x01a9);
 
 		switch (type) {
 			case 0:
@@ -791,7 +785,7 @@ int tape_autorun(struct tape_interface *ti, const char *filename) {
 		}
 	}
 
-	machine_bp_add_list(tip->machine, bp_list_press_play, tip);
+	machine_add_breakpoint_list(tip->machine, bp_list_press_play, tip);
 
 	free(f);
 
@@ -802,9 +796,9 @@ int tape_autorun(struct tape_interface *ti, const char *filename) {
 
 // Automatic motor control.  Simulates cassette relay.
 
-void tape_set_motor(struct tape_interface *ti, _Bool motor) {
+void tape_set_motor(struct tape_interface *ti, bool motor) {
 	struct tape_interface_private *tip = (struct tape_interface_private *)ti;
-	_Bool prev_state = tip->motor;
+	bool prev_state = tip->motor;
 	tip->motor = motor;
 	update_motor(tip);
 	if (motor != prev_state) {
@@ -819,7 +813,7 @@ static void tape_ui_set_playing(void *sptr, int tag, void *smsg) {
 	struct tape_interface_private *tip = sptr;
 	struct ui_state_message *uimsg = smsg;
 	assert(tag == ui_tag_tape_playing);
-	_Bool play = ui_msg_adjust_value_range(uimsg, tip->playing, 0, 0, 1,
+	bool play = ui_msg_adjust_value_range(uimsg, tip->playing, 0, 0, 1,
 					       UI_ADJUST_FLAG_CYCLE);
 	if (logging.level >= 2) {
 		if (play != tip->playing) {
@@ -871,7 +865,7 @@ static void tape_ui_set_tape_flag(void *sptr, int tag, void *smsg) {
 
 static void update_motor(struct tape_interface_private *tip) {
 	struct tape_interface *ti = &tip->public;
-	_Bool running = tip->motor && tip->playing;
+	bool running = tip->motor && tip->playing;
 	if (running) {
 		if (ti->tape_input && !tip->waggle_event.queued) {
 			// If motor running and tape file attached, enable the
@@ -983,32 +977,16 @@ static void flush_output(void *sptr) {
 // Register access
 
 static inline uint8_t GET_CC(struct tape_interface_private *tip) {
-	if (tip->is_6809) {
-		return ((struct MC6809 *)tip->debug_cpu)->reg_cc;
-	}
-	if (tip->is_6803) {
-		return ((struct MC6801 *)tip->debug_cpu)->reg_cc;
-	}
-	return 0;
+	return debug_get_register(tip->machine->debug.target, tip->regno_cc);
 }
 
 static inline uint8_t SET_CC(struct tape_interface_private *tip, uint8_t v) {
-	if (tip->is_6809) {
-		((struct MC6809 *)tip->debug_cpu)->reg_cc = v;
-	}
-	if (tip->is_6803) {
-		((struct MC6801 *)tip->debug_cpu)->reg_cc = v | 0xc0;
-	}
+	debug_set_register(tip->machine->debug.target, tip->regno_cc, v);
 	return 0;
 }
 
 static inline uint8_t SET_A(struct tape_interface_private *tip, uint8_t v) {
-	if (tip->is_6809) {
-		MC6809_REG_A(((struct MC6809 *)tip->debug_cpu)) = v;
-	}
-	if (tip->is_6803) {
-		MC6801_REG_A(((struct MC6801 *)tip->debug_cpu)) = v;
-	}
+	debug_set_register(tip->machine->debug.target, tip->regno_a, v);
 	return 0;
 }
 
@@ -1050,7 +1028,7 @@ static uint8_t op_clr(struct tape_interface_private *tip) {
 
 static void FAKE_BSR(struct tape_interface_private *tip,
 		void (*f)(struct tape_interface_private *)) {
-	SKIP_CPU_CYCLES(tip, tip->is_6809 ? 7 : 6);
+	SKIP_CPU_CYCLES(tip, tip->bsr_cycles);
 	f(tip);
 }
 
@@ -1147,7 +1125,8 @@ static void update_read_time(struct tape_interface_private *tip) {
 // Called by fast_motor_on().  Skipped if a short leader is detected.
 
 static void motor_on_delay(struct tape_interface_private *tip) {
-	struct MC6809 *cpu09 = (struct MC6809 *)tip->debug_cpu;
+	if (tip->regno_x < 0)
+		return;
 	SKIP_CPU_CYCLES(tip, 5);  /* LDX <$95 */
 	uint16_t X = mem_read16(tip, tip->addr.motor_delay);
 	SKIP_CPU_CYCLES(tip, tip->initial_motor_delay);  /* LBRA delay_X */
@@ -1158,8 +1137,8 @@ static void motor_on_delay(struct tape_interface_private *tip) {
 		if ((X & 63) == 0)
 			do_skip_read_time(tip);
 	}
-	cpu09->reg_x = 0;
-	cpu09->reg_cc |= CC_Z;
+	debug_set_register(tip->machine->debug.target, tip->regno_x, 0);
+	DELEGATE_CALL(tip->machine->debug.cpu.set_flag, debug_cpu_flag_zero, 1);
 	FAKE_RTS(tip);
 }
 
@@ -1261,7 +1240,7 @@ enum {
 static void sync_leader(struct tape_interface_private *tip) {
 	int phase = 0;
 	int state = L_BDED;
-	_Bool done = 0;
+	bool done = 0;
 
 	while (!done && tip->in_pulse >= 0) {
 		switch (state) {
@@ -1372,17 +1351,20 @@ static void cbin(struct tape_interface_private *tip) {
 // fast_motor_on() skips the standard delay if a short leader was detected
 // (usually old CAS files).
 
-static void fast_motor_on(void *sptr) {
+static void fast_motor_on(void *sptr, bool RnW, uint32_t A) {
 	// Breakpoint: CASON, after switching on, before delay
 	struct tape_interface_private *tip = sptr;
-	struct MC6809 *cpu09 = (struct MC6809 *)tip->debug_cpu;
+	if (tip->regno_x < 0)
+		return;
+	(void)RnW;
+	(void)A;
 
 	update_read_time(tip);
 	if (!tip->short_leader) {
 		motor_on_delay(tip);
 	} else {
-		cpu09->reg_x = 0;
-		cpu09->reg_cc |= CC_Z;
+		debug_set_register(tip->machine->debug.target, tip->regno_x, 0);
+		DELEGATE_CALL(tip->machine->debug.cpu.set_flag, debug_cpu_flag_zero, 1);
 	}
 	tip->machine->op_rts(tip->machine);
 	do_skip_read_time(tip);
@@ -1390,9 +1372,11 @@ static void fast_motor_on(void *sptr) {
 
 // Similarly, fast_sync_leader() just assumes leader has been sensed
 
-static void fast_sync_leader(void *sptr) {
+static void fast_sync_leader(void *sptr, bool RnW, uint32_t A) {
 	// Breakpoint: CSRDON, after calling CASON
 	struct tape_interface_private *tip = sptr;
+	(void)RnW;
+	(void)A;
 
 	update_read_time(tip);
 	if (!tip->short_leader) {
@@ -1405,9 +1389,11 @@ static void fast_sync_leader(void *sptr) {
 // If tape was paused, breakpoints would not have been in place, meaning this
 // code can be reached during initial silence.
 
-static void fast_tape_p0_wait_p1(void *sptr) {
+static void fast_tape_p0_wait_p1(void *sptr, bool RnW, uint32_t A) {
 	// Breakpoint: waiting for high pulse
 	struct tape_interface_private *tip = sptr;
+	(void)RnW;
+	(void)A;
 
 	update_read_time(tip);
 	tape_wait_p1(tip);
@@ -1415,7 +1401,7 @@ static void fast_tape_p0_wait_p1(void *sptr) {
 	do_skip_read_time(tip);
 }
 
-static void fast_bitin(void *sptr) {
+static void fast_bitin(void *sptr, bool RnW, uint32_t A) {
 	// Breakpoint: BITIN
 	struct tape_interface_private *tip = sptr;
 
@@ -1424,13 +1410,15 @@ static void fast_bitin(void *sptr) {
 	tip->machine->op_rts(tip->machine);
 	do_skip_read_time(tip);
 	if (tip->tape_rewrite) {
-		rewrite_bitin(tip);
+		rewrite_bitin(tip, RnW, A);
 	}
 }
 
-static void fast_cbin(void *sptr) {
+static void fast_cbin(void *sptr, bool RnW, uint32_t A) {
 	// Breakpoint: CBIN
 	struct tape_interface_private *tip = sptr;
+	(void)RnW;
+	(void)A;
 
 	if (tip->tape_rewrite) {
 		// If rewriting, we allow the ROM to keep calling BITIN and
@@ -1482,10 +1470,12 @@ static void rewrite_tape_desync(struct tape_interface_private *tip, int leader) 
 // followed by the sync byte.  Flag stream as in sync - subsequent bits will be
 // rewritten verbatim.
 
-static void rewrite_sync(void *sptr) {
+static void rewrite_sync(void *sptr, bool RnW, uint32_t A) {
 	// Breakpoint: BLKIN, having read sync byte $3C
 	struct tape_interface_private *tip = sptr;
 	struct tape_interface *ti = &tip->public;
+	(void)RnW;
+	(void)A;
 
 	// Already synced?  Nothing to do.
 	if (tip->rewrite.have_sync) {
@@ -1520,10 +1510,12 @@ static void rewrite_sync(void *sptr) {
 // Rewrites bits returned by the BITIN routine, but only while flagged as
 // synced.
 
-static void rewrite_bitin(void *sptr) {
+static void rewrite_bitin(void *sptr, bool RnW, uint32_t A) {
 	// Breakpoint: RTS from BITIN
 	struct tape_interface_private *tip = sptr;
 	struct tape_interface *ti = &tip->public;
+	(void)RnW;
+	(void)A;
 
 	// Must by synced
 	if (!tip->rewrite.have_sync) {
@@ -1536,10 +1528,12 @@ static void rewrite_bitin(void *sptr) {
 // When tape motor turned on, rewrite a standard duration of silence and flag
 // the stream as desynced, expecting a long leader before the next block.
 
-static void rewrite_tape_on(void *sptr) {
+static void rewrite_tape_on(void *sptr, bool RnW, uint32_t A) {
 	// Breakpoint: CSRDON
 	struct tape_interface_private *tip = sptr;
 	struct tape_interface *ti = &tip->public;
+	(void)RnW;
+	(void)A;
 
 	// Desync with long leader
 	rewrite_tape_desync(tip, xroar.cfg.tape.rewrite_leader);
@@ -1553,9 +1547,11 @@ static void rewrite_tape_on(void *sptr) {
 // When finished reading a block, flag the stream as desynced expecting a short
 // intra-block leader before the next.
 
-static void rewrite_end_of_block(void *sptr) {
+static void rewrite_end_of_block(void *sptr, bool RnW, uint32_t A) {
 	// Breakpoint: BLKIN, having confirmed checksum
 	struct tape_interface_private *tip = sptr;
+	(void)RnW;
+	(void)A;
 
 	// desync with short inter-block leader
 	rewrite_tape_desync(tip, 2);
@@ -1567,63 +1563,35 @@ static void rewrite_end_of_block(void *sptr) {
 
 // These fast loading intercepts are needed for "short leader" padding.
 
-static struct machine_bp bp_list_pad[] = {
-	BP_DRAGON_ROM(.address = 0xbdd7, .handler = DELEGATE_INIT(fast_motor_on, NULL) ),
-	BP_COCO_ROM(.address = 0xa7d1, .handler = DELEGATE_INIT(fast_motor_on, NULL) ),
-	BP_COCO3_ROM(.address = 0xa7d1, .handler = DELEGATE_INIT(fast_motor_on, NULL) ),
-	BP_DRAGON_ROM(.address = 0xbded, .handler = DELEGATE_INIT(fast_sync_leader, NULL) ),
-	BP_COCO_ROM(.address = 0xa782, .handler = DELEGATE_INIT(fast_sync_leader, NULL) ),
-	BP_COCO3_ROM(.address = 0xa782, .handler = DELEGATE_INIT(fast_sync_leader, NULL) ),
-	BP_MC10_ROM(.address = 0xff53, .handler = DELEGATE_INIT(fast_sync_leader, NULL) ),
+static struct machine_bp_entry bp_list_pad[] = {
+	{ "tape.motor_on_delay", fast_motor_on },
+	{ "tape.sync_leader", fast_sync_leader },
 };
 
 // Fast tape loading intercepts various ROM calls and uses equivalents provided
 // here to bypass the need for CPU emulation.
 
-static struct machine_bp bp_list_fast[] = {
-	BP_DRAGON_ROM(.address = 0xbd99, .handler = DELEGATE_INIT(fast_tape_p0_wait_p1, NULL) ),
-	BP_COCO_ROM(.address = 0xa769, .handler = DELEGATE_INIT(fast_tape_p0_wait_p1, NULL) ),
-	BP_COCO3_ROM(.address = 0xa769, .handler = DELEGATE_INIT(fast_tape_p0_wait_p1, NULL) ),
-	BP_MC10_ROM(.address = 0xff38, .handler = DELEGATE_INIT(fast_tape_p0_wait_p1, NULL) ),
-	BP_DRAGON_ROM(.address = 0xbda5, .handler = DELEGATE_INIT(fast_bitin, NULL) ),
-	BP_COCO_ROM(.address = 0xa755, .handler = DELEGATE_INIT(fast_bitin, NULL) ),
-	BP_COCO3_ROM(.address = 0xa755, .handler = DELEGATE_INIT(fast_bitin, NULL) ),
-	BP_MC10_ROM(.address = 0xff22, .handler = DELEGATE_INIT(fast_bitin, NULL) ),
-	BP_DRAGON_ROM(.address = 0xbdad, .handler = DELEGATE_INIT(fast_cbin, NULL) ),
-	BP_COCO_ROM(.address = 0xa749, .handler = DELEGATE_INIT(fast_cbin, NULL) ),
-	BP_COCO3_ROM(.address = 0xa749, .handler = DELEGATE_INIT(fast_cbin, NULL) ),
-	BP_MC10_ROM(.address = 0xff14, .handler = DELEGATE_INIT(fast_cbin, NULL) ),
+static struct machine_bp_entry bp_list_fast[] = {
+	{ "tape.p0_wait_p1", fast_tape_p0_wait_p1 },
+	{ "BITIN", fast_bitin },
+	{ "CBIN", fast_cbin },
 };
 
 // Tape rewriting intercepts the returns from various ROM calls to interpret
 // the loading state - whether a leader is expected, etc.
 
-static struct machine_bp bp_list_rewrite[] = {
-	BP_DRAGON_ROM(.address = 0xb94d, .handler = DELEGATE_INIT(rewrite_sync, NULL) ),
-	BP_COCO_ROM(.address = 0xa719, .handler = DELEGATE_INIT(rewrite_sync, NULL) ),
-	BP_COCO3_ROM(.address = 0xa719, .handler = DELEGATE_INIT(rewrite_sync, NULL) ),
-	BP_MC10_ROM(.address = 0xfecc, .handler = DELEGATE_INIT(rewrite_sync, NULL) ),
-	BP_DRAGON_ROM(.address = 0xbdac, .handler = DELEGATE_INIT(rewrite_bitin, NULL) ),
-	BP_COCO_ROM(.address = 0xa75c, .handler = DELEGATE_INIT(rewrite_bitin, NULL) ),
-	BP_COCO3_ROM(.address = 0xa75c, .handler = DELEGATE_INIT(rewrite_bitin, NULL) ),
-	BP_MC10_ROM(.address = 0xff2b, .handler = DELEGATE_INIT(rewrite_bitin, NULL) ),
-	BP_DRAGON_ROM(.address = 0xbdeb, .handler = DELEGATE_INIT(rewrite_tape_on, NULL) ),
-	BP_COCO_ROM(.address = 0xa780, .handler = DELEGATE_INIT(rewrite_tape_on, NULL) ),
-	BP_COCO3_ROM(.address = 0xa780, .handler = DELEGATE_INIT(rewrite_tape_on, NULL) ),
-	BP_MC10_ROM(.address = 0xff50, .handler = DELEGATE_INIT(rewrite_tape_on, NULL) ),
-	BP_DRAGON_ROM(.address = 0xb97e, .handler = DELEGATE_INIT(rewrite_end_of_block, NULL) ),
-	BP_COCO_ROM(.address = 0xa746, .handler = DELEGATE_INIT(rewrite_end_of_block, NULL) ),
-	BP_COCO3_ROM(.address = 0xa746, .handler = DELEGATE_INIT(rewrite_end_of_block, NULL) ),
-	BP_MC10_ROM(.address = 0xff10, .handler = DELEGATE_INIT(rewrite_end_of_block, NULL) ),
+static struct machine_bp_entry bp_list_rewrite[] = {
+	{ "tape.post_sync", rewrite_sync },
+	{ "tape.post_bitin", rewrite_bitin },
+	{ "tape.tape_on", rewrite_tape_on },
+	{ "tape.post_blkin", rewrite_end_of_block },
 };
 
 static void set_breakpoints(struct tape_interface_private *tip) {
-	if (!tip->debug_cpu)
+	if (!tip->machine)
 		return;
 	// clear any old breakpoints
-	machine_bp_remove_list(tip->machine, bp_list_pad);
-	machine_bp_remove_list(tip->machine, bp_list_fast);
-	machine_bp_remove_list(tip->machine, bp_list_rewrite);
+	machine_remove_breakpoint_all(tip->machine, tip);
 	if (!tip->motor || !tip->playing) {
 		return;
 	}
@@ -1635,12 +1603,12 @@ static void set_breakpoints(struct tape_interface_private *tip) {
 	}
 	// Add required breakpoints
 	if ((tip->short_leader && tip->tape_pad_auto) || tip->tape_fast) {
-		machine_bp_add_list(tip->machine, bp_list_pad, tip);
+		machine_add_breakpoint_list(tip->machine, bp_list_pad, tip);
 		if (tip->tape_fast) {
-			machine_bp_add_list(tip->machine, bp_list_fast, tip);
+			machine_add_breakpoint_list(tip->machine, bp_list_fast, tip);
 		}
 	}
 	if (tip->tape_rewrite) {
-		machine_bp_add_list(tip->machine, bp_list_rewrite, tip);
+		machine_add_breakpoint_list(tip->machine, bp_list_rewrite, tip);
 	}
 }

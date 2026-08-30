@@ -286,6 +286,8 @@ RC_VER_MINOR = @RC_VER_MINOR@
 SDL2_CONFIG = @SDL2_CONFIG@
 SDL2_FRAMEWORK = @SDL2_FRAMEWORK@
 SDL2_IMAGE_LIBS = @SDL2_IMAGE_LIBS@
+SDL3_CFLAGS = @SDL3_CFLAGS@
+SDL3_LIBS = @SDL3_LIBS@
 SDL_CFLAGS = @SDL_CFLAGS@
 SDL_LIBS = @SDL_LIBS@
 SET_MAKE = @SET_MAKE@
@@ -362,14 +364,18 @@ top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 EXTRA_DIST = building-for-windows.md xroar-example.conf xroar.pdf \
-	file-run.png drive-control.png gamepad.png \
-	hardware-cartridge.png hardware-machine.png menubar.png \
-	printer-control.png tape-input.png tool-kbd-lang.png \
-	trouble-cross-colour.png trouble-no-basic.png tv-controls.png \
-	view-composite-rendering.png view-tv-input.png
+	images/file-run.png images/drive-control.png \
+	images/gamepad.png images/hardware-cartridge.png \
+	images/hardware-machine.png images/menubar.png \
+	images/printer-control.png images/tape-input.png \
+	images/tool-kbd-lang.png images/trouble-cross-colour.png \
+	images/trouble-no-basic.png images/tv-controls.png \
+	images/view-composite-rendering.png images/view-tv-input.png \
+	manpage-header xroar-man.html
 AM_MAKEINFOHTMLFLAGS = --no-headers --no-split
 man_MANS = xroar.1
 info_TEXINFOS = xroar.texi
+HTML2MAN = $(top_builddir)/tools/html2man.pl
 all: all-am
 
 .SUFFIXES:
@@ -867,6 +873,12 @@ uninstall-man: uninstall-man1
 
 .PRECIOUS: Makefile
 
+
+xroar.1.in: manpage-header xroar-man.html
+	(cat manpage-header; hxnormalize -xe -l 99999 xroar-man.html | hxpipe | $(HTML2MAN)) > $@
+
+xroar-man.pdf: xroar.1
+	groff -Tpdf -P-pa4 -t -mpdfmark -mandoc $< > $@
 
 # Tell versions [3.59,3.63) of GNU make to not export all variables.
 # Otherwise a system limit (for SysV at least) may be exceeded.

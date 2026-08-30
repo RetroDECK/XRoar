@@ -2,7 +2,7 @@
  *
  *  \brief Machine configuration.
  *
- *  \copyright Copyright 2003-2024 Ciaran Anscomb
+ *  \copyright Copyright 2003-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -28,6 +28,7 @@
 
 #include "array.h"
 #include "c-strcase.h"
+#include "sds.h"
 #include "slist.h"
 #include "xalloc.h"
 
@@ -67,8 +68,8 @@ static const struct ser_struct ser_struct_machine_config[] = {
 	SER_ID_STRUCT_TYPE(21, ser_type_sds_list, struct machine_config, opts),
 };
 
-static _Bool machine_config_read_elem(void *sptr, struct ser_handle *sh, int tag);
-static _Bool machine_config_write_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool machine_config_read_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool machine_config_write_elem(void *sptr, struct ser_handle *sh, int tag);
 
 static const struct ser_struct_data machine_config_ser_struct_data = {
 	.elems = ser_struct_machine_config,
@@ -84,8 +85,8 @@ static const struct ser_struct ser_struct_machine[] = {
 	SER_ID_STRUCT_ELEM(2, struct machine, keyboard.type),
 };
 
-static _Bool machine_read_elem(void *sptr, struct ser_handle *sh, int tag);
-static _Bool machine_write_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool machine_read_elem(void *sptr, struct ser_handle *sh, int tag);
+static bool machine_write_elem(void *sptr, struct ser_handle *sh, int tag);
 
 // External; struct data nested by machines:
 const struct ser_struct_data machine_ser_struct_data = {
@@ -144,10 +145,10 @@ struct xconfig_enum machine_vdg_type_list[] = {
 struct xconfig_enum machine_ram_org_list[] = {
 	{ XC_ENUM_INT("4kx1", RAM_ORG_4Kx1, "4K x 1 (e.g. MK4096)") },
 	{ XC_ENUM_INT("16kx1", RAM_ORG_16Kx1, "16K x 1 (e.g. 4116)") },
-	//{ XC_ENUM_INT("16kx4", RAM_ORG_16Kx4, "16K x 4 (e.g. 4416)") },
+	{ XC_ENUM_INT("16kx4", RAM_ORG_16Kx4, "16K x 4 (e.g. 4416)") },
 	{ XC_ENUM_INT("32kx1", RAM_ORG_32Kx1, "32K x 1 (e.g. 4532)") },
 	{ XC_ENUM_INT("64kx1", RAM_ORG_64Kx1, "64K x 1 (e.g. 4164)") },
-	//{ XC_ENUM_INT("256kx1", RAM_ORG_256Kx1, "256K x 1 (e.g. 41256)") },
+	{ XC_ENUM_INT("256kx1", RAM_ORG_256Kx1, "256K x 1 (e.g. 41256)") },
 	{ XC_ENUM_END() }
 };
 
@@ -203,7 +204,7 @@ void machine_config_serialise(struct ser_handle *sh, unsigned otag, struct machi
 	ser_write_struct_data(sh, &machine_config_ser_struct_data, mc);
 }
 
-static _Bool machine_config_read_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool machine_config_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	struct machine_config *mc = sptr;
 	switch (tag) {
 	case MACHINE_CONFIG_SER_ARCHITECTURE_OLD: {
@@ -222,7 +223,7 @@ static _Bool machine_config_read_elem(void *sptr, struct ser_handle *sh, int tag
 	return 1;
 }
 
-static _Bool machine_config_write_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool machine_config_write_elem(void *sptr, struct ser_handle *sh, int tag) {
 	(void)sptr;
 	(void)sh;
 	switch (tag) {
@@ -267,7 +268,7 @@ struct machine_config *machine_config_by_arch(int arch) {
 	return NULL;
 }
 
-static _Bool machine_is_working_config(struct machine_config *mc) {
+static bool machine_is_working_config(struct machine_config *mc) {
 	if (!mc) {
 		return 0;
 	}
@@ -331,7 +332,7 @@ static void machine_config_free(struct machine_config *mc) {
 	free(mc);
 }
 
-_Bool machine_config_remove(const char *name) {
+bool machine_config_remove(const char *name) {
 	struct machine_config *mc = machine_config_by_name(name);
 	if (!mc)
 		return 0;
@@ -356,7 +357,7 @@ struct slist *machine_config_list(void) {
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-void machine_config_print_all(FILE *f, _Bool all) {
+void machine_config_print_all(FILE *f, bool all) {
 	for (struct slist *l = config_list; l; l = l->next) {
 		struct machine_config *mc = l->data;
 		fprintf(f, "machine %s\n", mc->name);
@@ -403,12 +404,12 @@ struct machine *machine_new(struct machine_config *mc) {
 	return m;
 }
 
-_Bool machine_is_a(struct part *p, const char *name) {
+bool machine_is_a(struct part *p, const char *name) {
 	(void)p;
 	return strcmp(name, "machine") == 0;
 }
 
-static _Bool machine_read_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool machine_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	struct machine *m = sptr;
 	switch (tag) {
 	case MACHINE_SER_MACHINE_CONFIG:
@@ -420,7 +421,7 @@ static _Bool machine_read_elem(void *sptr, struct ser_handle *sh, int tag) {
 	return 1;
 }
 
-static _Bool machine_write_elem(void *sptr, struct ser_handle *sh, int tag) {
+static bool machine_write_elem(void *sptr, struct ser_handle *sh, int tag) {
 	struct machine *m = sptr;
 	switch (tag) {
 	case MACHINE_SER_MACHINE_CONFIG:
@@ -431,3 +432,67 @@ static _Bool machine_write_elem(void *sptr, struct ser_handle *sh, int tag) {
 	}
 	return 1;
 }
+
+// Resolve symbol and add breakpoint using debug.add_breakpoint()
+void machine_add_breakpoint_sym(struct machine *m, const char *label,
+                                DELEGATE_T2(void, bool, uint32) handler) {
+	int32_t A = m->debug.get_symbol(m, label);
+	if (A < 0)
+		return;
+	m->debug.add_breakpoint(m, A, handler);
+}
+
+// Resolve symbol and remove breakpoint using debug.remove_breakpoint().
+// Specifying label == NULL acts as a wildcard in the same way as specifying
+// A < 0 for the by-address function.
+void machine_remove_breakpoint_sym(struct machine *m, const char *label,
+				   DELEGATE_T2(void, bool, uint32) handler) {
+	int32_t A = -1;
+	if (label) {
+		A = m->debug.get_symbol(m, label);
+		if (A < 0)
+			return;
+	}
+	m->debug.remove_breakpoint(m, A, handler);
+}
+
+void machine_add_breakpoint_list_n(struct machine *m, struct machine_bp_entry *list,
+				   size_t nentries, void *sptr) {
+	for (size_t i = 0; i < nentries; ++i) {
+		machine_add_breakpoint_sym(m, list[i].label, DELEGATE_AS2(void, bool, uint32, list[i].handler_func, sptr));
+	}
+}
+
+void machine_remove_breakpoint_list_n(struct machine *m, struct machine_bp_entry *list,
+				      size_t nentries, void *sptr) {
+	for (size_t i = 0; i < nentries; ++i) {
+		machine_remove_breakpoint_sym(m, list[i].label, DELEGATE_AS2(void, bool, uint32, list[i].handler_func, sptr));
+	}
+}
+
+// Hardware breakpoints send SIGRAP to machine
+
+#ifdef WANT_GDB_TARGET
+static void machine_trap_handler(void *sptr, bool RnW, uint32_t A) {
+	struct machine *m = sptr;
+	(void)RnW;
+	(void)A;
+	m->signal(m, MACHINE_SIGTRAP);
+}
+
+void machine_add_hbreak(struct machine *m, uint32_t A) {
+	machine_add_breakpoint(m, A, DELEGATE_AS2(void, bool, uint32, machine_trap_handler, m));
+}
+
+void machine_remove_hbreak(struct machine *m, int32_t A) {
+	machine_remove_breakpoint(m, A, DELEGATE_AS2(void, bool, uint32, machine_trap_handler, m));
+}
+
+void machine_add_hwatch(struct machine *m, bool RnW, uint32_t Astart, uint32_t Aend) {
+	machine_add_watchpoint(m, RnW, Astart, Aend, DELEGATE_AS2(void, bool, uint32, machine_trap_handler, m));
+}
+
+void machine_remove_hwatch(struct machine *m, int RnW, int32_t Astart, uint32_t Aend) {
+	machine_remove_watchpoint(m, RnW, Astart, Aend, DELEGATE_AS2(void, bool, uint32, machine_trap_handler, m));
+}
+#endif

@@ -33,7 +33,7 @@
 This manual is for XRoar (version @value{VERSION}), a Dragon and Tandy 8-bit
 computer emulator.
 
-Copyright @copyright{} 2025
+Copyright @copyright{} 2026
 Ciaran Anscomb.
 @end copying
 
@@ -86,8 +86,7 @@ platforms.  Emulated hardware includes:
 @item Orchestra 90-CC stereo sound cartridge.
 @item Games Master Cartridge, including the SN76489 sound chip.
 @item Glenside IDE cartridge.
-@item NX32 and MOOH RAM expansions, with SPI and SD card image support.
-@item SAMx8 RAM expansion.
+@item RAM expansions: NX32, MOOH, SAMx8 and iMMUnity.
 @end itemize
 
 Other features include:
@@ -112,12 +111,17 @@ may provide a convenient way for users to run your Dragon software.  See
 @node Recent changes
 @section Recent changes
 
-Changes in version 1.9 include:
+Changes in version 1.12 include:
 
 @itemize
 
-@item SAMx8 support (as a Dragon 64 specified with @option{-ram 512}).
-@item CoCo 3 GIME fixes for issues highlighted by Tim Lindner's test code.
+@item Monochrome display support, contributed by Erik Gavriluk.  Select from the
+TV Controls dialog, or with the @option{-vo-monochrome} option.
+@item XRoar will report CPU architecture and a list of registers to GDB as a
+@emph{Target Description}.  With the @option{-gdb-pseudo-regs} option, it will
+include extra state for the PIAs, SAM, SAMx8 or GIME for inspection or
+manipulation by GDB.  The 6803 CPU in the MC-10 is now also supported.
+@item SDL 3 is supported.
 
 @end itemize
 
@@ -128,6 +132,12 @@ Writes to images held in memory will overwrite the on-disk file when ejected
 (or quitting XRoar).  You can get the old file-preserving default behaviour
 back with @option{-no-disk-write-back}.
 
+The @myuref{https://www.6809.org.uk/dragon/samx8/, SAMx8} is supported by
+specifying a Dragon 64 with @option{-machine-opt sam=samx8}.
+
+Traps can trigger actions when certain user-specified conditions are met.
+@xref{Debugging options}.
+
 Gamepad mapping files can provide more consistent button layouts.
 @xref{Gamepad mapping}.
 
@@ -136,23 +146,14 @@ selection with @option{-ram-init}.
 
 MCX128 cartridge support for MC-10.
 
-The @option{-ccr simulated} renderer is replaced with more CPU-intensive code
-that also handles PAL.  The old NTSC-only renderer is still available using
-@option{-ccr partial}.
-
-Larger or smaller picture area can be selected, and XRoar can stretch 60Hz
-output to reproduce the apparent aspect ratio seen on CRTs in those countries.
-
-Many video options can be changed on the fly in a new TV Controls dialog.
+The @option{-ccr simulated} renderer is more accurate, and there are many new
+video options.  These can be changed on the fly in a new TV Controls dialog.
 
 Screenshots in PNG format can be saved if XRoar is built with libpng.
 
 More machines are emulated than in 0.x.  A new snapshot format that preserves
 more state was required to support these.  Old snapshots should still load for
 now, though this will likely be removed in time.
-
-Tape emulation now supports manual pause control, required for using the MC-10
-& Alice, as they have no remote tape motor control.
 
 HD/SD images are now specified with @option{-load-hd0} and @option{-load-hd1}.
 IDE images with a header should be distinguished from headerless files by
@@ -283,14 +284,7 @@ Start the emulator by double clicking @file{xroar.exe} or, if you installed the
 @c XXX check that the MSI actually does that
 
 You can also run XRoar from the command line, and it supports the same options
-as under Linux/Unix.  By default GUI applications under Windows have no access
-to a console, so run XRoar with @option{-C} as the very first option and it
-will first try to attach to the console of the parent process---that is, send
-text output to the shell window you have open---and if that fails, it will
-create its own console window.  This lets you see various notifications that
-can be useful when determining why something isn't working the way you expect.
-
-For example, run @command{xroar.exe -C --help} to display a list of the
+as under Linux/Unix.  Run @command{xroar.exe --help} to display a list of the
 supported command line options.  Each of the command line options can also
 appear in a configuration file, which should be called
 @file{%LOCALAPPDATA%\XRoar\xroar.conf}.  You can configure many defaults and
@@ -412,15 +406,18 @@ quoting, so any quote characters will be included verbatim.  Escape sequences
 are still parsed, except when an option expects a filename, as shells often use
 their own escaping mechanisms when autocompleting filename arguments.
 
-Windows has a bit of an odd relationship with standard I/O, so in order to see
-diagnostic output or help text, you need to tell XRoar to attach to a console.
-Do this by specifying @option{-C} (capital 'c') as the very first option.
+Windows has a bit of an odd relationship with standard I/O.  By default, XRoar
+will try to attach to the so-called ``parent console'' (e.g. the command shell
+window), but you can force the allocation of a console (which may create a new
+window) by specifying @option{-C} (capital 'c') as the very first option.  The
+@option{-no-C} alternative inhibits all attempts to use a console.
 
 As a special case, the last machine selected on the command line is used as the
 default machine, and the last cartridge specified is attached to that machine.
 This means you can just use @option{-m @var{name}} instead of
 @option{-default-machine @var{name}}, and @option{-cart @var{name}} instead of
-@option{-machine-cart @var{name}}.
+@option{-machine-cart @var{name}}.  Similarly @option{-no-cart} is equivalent
+to specifying @option{-no-machine-cart} for the default machine.
 
 @c - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -435,7 +432,7 @@ CoCo 3, some other pattern that's not the usual copyright messages).  This
 probably indicates that XRoar could not locate any BASIC ROM images.  Acquire
 some and put them in the directory appropriate to your platform.
 
-@image{trouble-no-basic, 6.25in,, Dragon emulation with different ROMs available, png}
+@image{images/trouble-no-basic, 6.25in,, Dragon emulation with different ROMs available, png}
 
 @c
 
@@ -443,7 +440,7 @@ some and put them in the directory appropriate to your platform.
 
 You remember a program being in colour, but all you see is black and white.
 
-@image{trouble-cross-colour, 6.25in,, @cite{Time Bandit, Dunlevy & Lafnear, 1983} in different cross-colour modes, png}
+@image{images/trouble-cross-colour, 6.25in,, @cite{Time Bandit, Dunlevy & Lafnear, 1983} in different cross-colour modes, png}
 
 American software is often written to exploit cross-colour artefacts, where
 alternating patterns of black and white will ``trick'' the TV into displaying
@@ -467,9 +464,8 @@ these may help narrow down a problem.  You can increase their verbosity with
 various command line options.  See @ref{Debugging options} for more
 information.
 
-Windows generally does not show these messages by default, but if you run XRoar
-with @option{-C} as the very first option, it will attempt to attach to the
-parent console (if running from a shell), or create a new console window.
+If you do not see these messages under Windows, you may need to force the
+allocation of a console by specifying @option{-C} as the very first option.
 
 @c = === === === === === === === === === === === === === === === === === ===
 
@@ -482,7 +478,7 @@ command line options will be demonstrated.  For more detailed information on
 configuring XRoar through the command line or configuration file, see
 @ref{Configuring XRoar}.
 
-@image{menubar, 5.125in,, XRoar menubar, png}
+@image{images/menubar, 5.125in,, XRoar menubar, png}
 
 When you run XRoar, it will start emulating the default machine in a window
 with a menu bar above it.
@@ -509,7 +505,7 @@ configurable from the UI.  You have the most control by modifying this file.
 The @clicksequence{Hardware @click{} Machine} submenu allows you to select a
 different machine to emulate.  XRoar will hard reset the new machine.
 
-@image{hardware-machine, 5.3125in,, Machine menu, png}
+@image{images/hardware-machine, 5.3125in,, Machine menu, png}
 
 You can specify a default machine in @file{xroar.conf}:
 
@@ -531,7 +527,7 @@ reset the machine, but it is usually advisable to do so, either by selecting
 @clicksequence{Hardware @click{} Hard Reset} or by pressing
 @kbd{@key{CTRL}+@key{SHIFT}+R}.
 
-@image{hardware-cartridge, 5.625in,, Cartridge menu, png}
+@image{images/hardware-cartridge, 5.625in,, Cartridge menu, png}
 
 You can specify a default cartridge for a machine in @file{xroar.conf}:
 
@@ -558,7 +554,7 @@ to autorun a program, select @clicksequence{File @click{} Load} or press
 @kbd{@key{CTRL}+L}.  Alternatively, open one of the media control dialogs; see
 @ref{Cassette tape control} or @ref{Drive control}.
 
-@image{file-run, 3in,, File menu, png}
+@image{images/file-run, 3in,, File menu, png}
 
 From the command line, you can use @option{-load @var{file}} or @option{-run
 @var{file}} to achieve the same results.  You can even simply specify a
@@ -622,7 +618,7 @@ of, just the ones it knows how to automatically load programs from.
 @node Cassette tape control
 @section Cassette tape control
 
-@image{tape-input, 3.75in,, Cassette tape dialog, png}
+@image{images/tape-input, 3.75in,, Cassette tape dialog, png}
 
 Select @clicksequence{File @click{} Cassette tapes} or press @kbd{@key{CTRL}+T}
 to open the cassette tape control dialog.
@@ -670,7 +666,7 @@ Under Mac OS X+, most functionality is found in the @clicksequence{File
 @node Drive control
 @section Drive control
 
-@image{drive-control, 4.625in,, Floppy/hard disks dialog, png}
+@image{images/drive-control, 4.625in,, Floppy/hard disks dialog, png}
 
 Select @clicksequence{File @click{} Floppy/hard disks} or press
 @kbd{@key{CTRL}+D} to open the drive control dialog.
@@ -721,7 +717,7 @@ bit more explanation.
 @node TV input
 @subsection TV input
 
-@image{view-tv-input, 4.875in,, TV input, png}
+@image{images/view-tv-input, 4.875in,, TV input, png}
 
 The @clicksequence{TV input} menu lets you pick between various video signals
 from the emulated machine.  ``S-Video'' is basically a palette-based output,
@@ -737,7 +733,7 @@ random, so this lets you pick the ``other'' one if a title expects it.
 @node Composite rendering
 @subsection Composite rendering
 
-@image{view-composite-rendering, 4.75in,, Composite rendering, png}
+@image{images/view-composite-rendering, 4.75in,, Composite rendering, png}
 
 XRoar has a selection of composite renderers built in that trade off CPU time
 for accuracy in different ways to reproduce the artefacts of composite video.
@@ -776,7 +772,7 @@ It is also the most CPU-hungry.
 @node TV controls
 @subsection TV controls
 
-@image{tv-controls, 5.625in,, TV controls dialog, png}
+@image{images/tv-controls, 5.625in,, TV controls dialog, png}
 
 Select @clicksequence{View @click{} TV controls} or press
 @kbd{@key{CTRL}+@key{SHIFT}+V} to open the TV controls dialog.  The dialog is
@@ -883,7 +879,7 @@ XRoar queries your operating system for information about which symbol is on
 which key, but in case it gets it wrong, you can pick from several built-in
 languages using @clicksequence{Tool @click{} Keyboard language}.
 
-@image{tool-kbd-lang, 4.75in,, Keyboard language, png}
+@image{images/tool-kbd-lang, 4.75in,, Keyboard language, png}
 
 @c
 
@@ -891,7 +887,7 @@ languages using @clicksequence{Tool @click{} Keyboard language}.
 @node Printer control
 @section Printer control
 
-@image{printer-control, 2.5in,, Printer control dialog, png}
+@image{images/printer-control, 2.5in,, Printer control dialog, png}
 
 Select @clicksequence{File @click{} Printer control} or press
 @kbd{@key{CTRL}+P} to open the printer control dialog.
@@ -1171,9 +1167,9 @@ ROM installed, and to not auto-start.
 @subsection Orchestra 90-CC sound cartridge
 
 A simple expansion that provides two 8-bit DACs for stereo sound (but still
-driven by the CPU).  An on-board ROM for the CoCo provides an interface to
-composition, but if autorun is disabled, the hardware itself works fine on the
-Dragon.
+driven by the CPU).  An on-board ROM for the CoCo includes an application for
+composition and playback, but if autorun is disabled, the hardware itself works
+fine on the Dragon.
 
 Type @samp{orch90}.  Built-in cartridge profile @samp{orch90}.
 
@@ -1224,6 +1220,52 @@ Designed by Darren Atkinson, provides 128K of bank-switched RAM for the Tandy
 MC-10.  Can also optionally switch in its own enhanced BASIC ROM.
 
 Type @samp{mcx128}.  Built-in cartridge profile @samp{mcx128}.
+
+@c - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+@node Internal add-ons
+@section Internal add-ons
+
+XRoar also supports some of the more invasive internal modifications
+that add functionality to a base machine.
+
+@c
+
+@node SAMx8 512K memory expansion
+@subsection SAMx8 512K memory expansion
+
+The SAMx8 is a 512K SRAM expansion and MMU for the Dragon 64.  It enables
+arbitrary mapping of 16K pages in two tasks, optionally making either or both
+of the top two 4K regions common to all memory maps.
+
+By replacing the SAM and interposing the video RAM data latch, it can
+completely replace on-board memory.  Combined with high speed SRAM, this also
+allows the system to run in double speed mode while retaining video display.
+
+The SAMx8 can be configured for the following machine architectures:
+@samp{dragon32}, @samp{dragon64}, @samp{dragonpro}, @samp{coco},
+@samp{deluxecoco}.
+
+Specify explicity with @option{-machine-opt sam=samx8}, or implicitly
+with @option{-ram 512}.
+
+@c
+
+@node iMMUnity memory expansion
+@subsection iMMUnity memory expansion
+
+The iMMUnity expansion provides 2MB of SRAM for the Dragon and CoCo 1/2.  It
+includes CoCo 3 GIME-like arbitrary mapping of 8K pages in two tasks, and
+allows access to the memory on the motherboard, which is still used for video.
+
+During development, the iMMUnity was known as the CoCoMEM Jr.
+
+The iMMUnity can be configured for the following machine architectures:
+@samp{dragon32}, @samp{dragon64}, @samp{dragonpro}, @samp{coco},
+@samp{deluxecoco}.
+
+Specify explicity with @option{-machine-opt immunity}, or implicitly
+with @option{-ram 2048}.
 
 @c - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -1559,7 +1601,9 @@ other option, as they affect how the rest are treated.
 
 @multitable @columnfractions .25 .71
 @item @option{-C}
-@tab Attach to or create new console window (Windows-only).
+@tab Force creation of a console window if attach to parent fails (Windows-only).
+@item @option{-no-C}
+@tab Do not attempt to use any console (Windows-only).
 @item @option{-c @var{file}}
 @tab Specify a different configuration file.
 @item @option{-no-c}
@@ -1847,6 +1891,8 @@ extensions with @option{-no-disk-auto-os9}.
 @tab Start up in translated keyboard mode.
 @item @option{-type @var{string}}
 @tab Intercept ROM calls to type @var{string} into BASIC on startup.
+@item @option{-load-text @var{file}}
+@tab Type the contents of @var{file} into BASIC on startup.
 @end multitable
 
 Specifying a keyboard layout (@option{-kbd-layout}) doesn't achieve much yet.
@@ -1958,7 +2004,7 @@ contains a comprehensive list of mappings.
 
 This diagram shows the controls that can be mapped:
 
-@image{gamepad, 4.75in,, Gamepad controls, png}
+@image{images/gamepad, 4.75in,, Gamepad controls, png}
 
 The short codes in this diagram correspond to these control names, used in SDL
 mapping database lines:
@@ -2012,6 +2058,8 @@ here for reference.
 @tab Attach @var{file} as tape image for reading.  @xref{Cassettes}.
 @item @option{-tape-write @var{file}}
 @tab Open @var{file} for tape writing.  @xref{Cassettes}.
+@item @option{-load-text @var{file}}
+@tab Type the contents of @var{file} into BASIC on startup.
 @item @option{-load-fd@var{X} @var{file}}
 @tab Load disk image file @var{file} into drive @var{X} (0--3).  @xref{Floppy disks}.
 @item @option{-load-hd@var{X} @var{file}}
@@ -2074,6 +2122,8 @@ here for reference.
 @tab Set initial colour saturation (0-100).  Default is 50.
 @item @option{-vo-hue @var{value}}
 @tab Set initial hue (-179 to +180).  Default is 0.
+@item @option{-vo-monochrome}
+@tab Use a black-and-white television display (disabled by default).
 @item @option{-vo-colour-killer}
 @tab Enable colour killer (disabled by default).
 @end multitable
@@ -2111,6 +2161,11 @@ display.  You can enable this behaviour with @option{-vo-colour-killer}.  NTSC
 machines add circuitry to reintroduce a (modified) burst to enable cross-colour
 in high resolution black & white, so enabling the colour killer would not
 prevent colour in these modes.
+
+Use @option{-vo-monochrome} to model a black-and-white receiver for every TV
+input and video mode.  RGB input is converted to luma using the active colour
+profile; composite input retains its transmitted waveform.  Chroma is
+not decoded, and luminance is filtered more gently, revealing ``dot crawl''.
 
 A quirk of the VDG is that it can operate in-phase or 180° out of phase with
 its clock signal, and how it starts up is essentially random.  This clock
@@ -2193,6 +2248,9 @@ give plenty of headroom (at the expense of a quieter overall sound).
 @tab Address of interface for GDB target.  Default: @samp{127.0.0.1}
 @item @option{-gdb-port @var{port}}
 @tab Port for GDB target to listen on.  Default: @samp{65520}
+@item @option{-gdb-pseudo-regs}
+@tab Report an extended set of pseudo-registers to GDB, allowing inspection of
+SAM, PIA or GIME state.
 
 @item @option{-trace}
 @tab Start with trace mode on.  @kbd{@key{CTRL}+V} toggles.
@@ -2215,6 +2273,8 @@ give plenty of headroom (at the expense of a quieter overall sound).
 @tab Quit emulator @var{n} seconds after trap.
 @item @ @ @ @option{-trap-trace}
 @tab Start trace mode at trap.
+@item @ @ @ @option{-trap-trace-n @var{n}}
+@tab Start trace mode at trap for @var{n} instructions.
 @item @ @ @ @option{-trap-no-trace}
 @tab Stop trace mode at trap.
 
@@ -2274,10 +2334,6 @@ is equivalent to @option{-verbose 0}.  Levels are:
 @item 3
 @tab Miscellaneous internal debugging.
 @end multitable
-
-To see debug output from the pre-built Windows binary, run with @option{-C} as
-the first option to attach to the parent console or create a new console
-window.
 
 Traps are a somewhat flexible way of triggering emulator actions on particular
 events.  Conditions can be:
@@ -2401,9 +2457,11 @@ File types containing raw binary data to be loaded into RAM:
 @item .bin,@ .dgn,@ .cco
 @tab Binary file (DragonDOS or CoCo).  XRoar can load these directly into memory
 and optionally autorun them.  Read-only
+@item .s19
+@tab Motorola hex record.  An ASCII format that encodes binary data and where
+in memory to load it.  Read-only.
 @item .hex
-@tab Intel hex record.  An ASCII format that encodes binary data and
-where in memory to load it.  Read-only
+@tab Intel hex record.  Another similar ASCII format.  Read-only.
 @end multitable
 
 @c - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -2486,10 +2544,14 @@ instructions on the 6809.
 David Banks has published a lot of information on undocumented 6809 and 6309
 behaviour learned as a result of hardware fuzzing.
 
+Jim Brain contributed the iMMUnity code.
+
 Alan Cox contributed the IDE code.
 
 Greg Dionne and Ron Klein have been very helpful with information and testing
 of MC-10 related behaviour.
+
+Erik Gavriluk contributed code to select a monochrome display.
 
 Phill Harvey-Smith is the primary source of information about the Dragon
 Professional, and as well as his comments about it for MAME, has traced
@@ -2614,9 +2676,11 @@ RAM dump is generated instead.  Write-only.
 
 @item @file{.bin, .dgn, .cco}
 @tab Binary file in DragonDOS or RS-DOS format (autodetected).  Read-only.
+@item @file{.s19}
+@tab Motorola hex record.  An ASCII format that encodes binary data and where
+in memory to load it.  Read-only.
 @item @file{.hex}
-@tab Intel hex record.  An ASCII format that encodes binary data and where in
-memory to load it.  Read-only.
+@tab Intel hex record.  Another similar ASCII format.  Read-only.
 
 @item @file{.rom, .ccc}
 

@@ -2,7 +2,7 @@
  *
  *  \brief Motorola MC6801/6803 CPUs.
  *
- *  \copyright Copyright 2021-2025 Ciaran Anscomb
+ *  \copyright Copyright 2021-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -24,7 +24,7 @@
 #include "delegate.h"
 #include "pl-endian.h"
 
-#include "debug_cpu.h"
+#include "debug.h"
 #include "part.h"
 
 #ifdef TRACE
@@ -97,14 +97,14 @@ struct MC6801_port {
 };
 
 struct MC6801 {
-	// Is a debuggable CPU, which is a part
-	struct debug_cpu debug_cpu;
+	// Is a part
+	struct part part;
 
 	// 6801 or 6803?
-	_Bool is_6801;
+	bool is_6801;
 
 	// Interrupt lines
-	_Bool nmi, irq1;
+	bool nmi, irq1;
 
 	// Data bus (in real hardware, shared with port 3)
 	uint8_t D;
@@ -128,15 +128,11 @@ struct MC6801 {
 
 	// Memory access cycle
 	DELEGATE_T2(void, bool, uint16) mem_cycle;
-	// Called just before instruction fetch if non-NULL
-	DELEGATE_T0(void) instruction_hook;
-	// Called after instruction is executed
-	DELEGATE_T0(void) instruction_posthook;
 
 	// Internal state
 
 	unsigned state;
-	_Bool running;
+	bool running;
 #ifdef TRACE
 	struct mc6801_trace *tracer;
 	uint16_t trace_pc;  // base address of instruction
@@ -144,6 +140,11 @@ struct MC6801 {
 	unsigned trace_nbytes;
 	uint8_t trace_bytes[MC6801_MAX_TRACE_BYTES];
 #endif
+
+	// Called before instruction is fetched
+	DELEGATE_T1(void, uint32) instruction_hook;
+	// Called after instruction is executed
+	DELEGATE_T0(void) instruction_posthook;
 
 	// Registers
 	uint8_t reg_cc;
@@ -158,16 +159,21 @@ struct MC6801 {
 	uint16_t counter;
 	uint8_t counter_lsb_buf;
 	uint16_t output_compare;
-	_Bool output_compare_inhibit;
+	bool output_compare_inhibit;
 
 	// Internal RAM
 	uint8_t ram[128];
 
 	// Interrupts
 	uint8_t itmp;
-	_Bool nmi_latch, nmi_active;
-	_Bool irq1_latch, irq1_active;
-	_Bool irq2_latch, irq2_active;
+	bool nmi_latch, nmi_active;
+	bool irq1_latch, irq1_active;
+	bool irq2_latch, irq2_active;
+
+	struct {
+		struct debug_cpu cpu;
+		struct debug_part part;
+	} debug;
 };
 
 #if __BYTE_ORDER == __BIG_ENDIAN
@@ -181,11 +187,11 @@ struct MC6801 {
 #define MC6801_REG_A(cpu) (*((uint8_t *)&cpu->reg_d + MC6801_REG_HI))
 #define MC6801_REG_B(cpu) (*((uint8_t *)&cpu->reg_d + MC6801_REG_LO))
 
-inline void MC6801_NMI_SET(struct MC6801 *cpu, _Bool val) {
+inline void MC6801_NMI_SET(struct MC6801 *cpu, bool val) {
 	cpu->nmi = val;
 }
 
-inline void MC6801_IRQ1_SET(struct MC6801 *cpu, _Bool val) {
+inline void MC6801_IRQ1_SET(struct MC6801 *cpu, bool val) {
 	cpu->irq1 = val;
 }
 

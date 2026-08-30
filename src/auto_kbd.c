@@ -2,7 +2,7 @@
  *
  *  \brief Automatic keyboard entry.
  *
- *  \copyright Copyright 2023-2024 Ciaran Anscomb
+ *  \copyright Copyright 2023-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -18,6 +18,7 @@
 
 #include "top-config.h"
 
+#include <assert.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,15 +31,12 @@
 
 #include "auto_kbd.h"
 #include "breakpoint.h"
-#include "debug_cpu.h"
+#include "debug.h"
 #include "dkbd.h"
 #include "events.h"
 #include "keyboard.h"
 #include "logging.h"
 #include "machine.h"
-#include "mc6801/mc6801.h"
-#include "mc6809/mc6809.h"
-#include "part.h"
 #include "xroar.h"
 
 // Each entry in the queue has a type:
@@ -56,7 +54,7 @@ struct auto_event {
 		sds string;
 		struct {
 			FILE *fd;
-			_Bool utf8;
+			bool utf8;
 		} basic_file;
 	} data;
 };
@@ -69,18 +67,18 @@ enum type_state {
 
 struct auto_kbd {
 	struct machine *machine;
-	struct debug_cpu *debug_cpu;
-	_Bool is_6809;
-	_Bool is_6803;
+
+	// Register number of 'A'
+	int regno_a;
 
 	// These are refreshed each time data is submitted by checking the
 	// machine's keyboard map.  XXX this should really be based on the
 	// machine/ROM combination.
-	_Bool is_dragon200e;
-	_Bool is_mc10;
+	bool is_dragon200e;
+	bool is_mc10;
 
-	_Bool ansi_bold;    // track whether ANSI 'bold' is on or off
-	_Bool sg6_mode;     // how to interpret block characters on MC-10
+	bool ansi_bold;    // track whether ANSI 'bold' is on or off
+	bool sg6_mode;     // how to interpret block characters on MC-10
 	uint8_t sg4_colour;  // colour of SG4 graphics on MC-10
 	uint8_t sg6_colour;  // colour of SG6 graphics on MC-10
 
@@ -101,23 +99,14 @@ static void auto_event_free(struct auto_event *ae);
 static sds parse_string(struct auto_kbd *ak, sds s);
 static void queue_auto_event(struct auto_kbd *ak, struct auto_event *ae);
 
-static void do_rts(void *);
-static void do_auto_event(void *);
+static void do_rts(void *, bool RnW, uint32_t A);
+static void do_auto_event(void *, bool RnW, uint32_t A);
 static int parse_char(struct auto_kbd *ak, uint8_t c);
 
-static struct machine_bp basic_command_breakpoint[] = {
-	BP_DRAGON_ROM(.address = 0x851b, .handler = DELEGATE_INIT(do_rts, NULL) ),
-	BP_DRAGON_ROM(.address = 0xbbe5, .handler = DELEGATE_INIT(do_auto_event, NULL) ),
-	BP_COCO_BAS10_ROM(.address = 0xa1c1, .handler = DELEGATE_INIT(do_auto_event, NULL) ),
-	BP_COCO_BAS11_ROM(.address = 0xa1c1, .handler = DELEGATE_INIT(do_auto_event, NULL) ),
-	BP_COCO_BAS12_ROM(.address = 0xa1cb, .handler = DELEGATE_INIT(do_auto_event, NULL) ),
-	BP_COCO_BAS13_ROM(.address = 0xa1cb, .handler = DELEGATE_INIT(do_auto_event, NULL) ),
-	BP_COCO3_ROM(.address = 0xa1cb, .handler = DELEGATE_INIT(do_auto_event, NULL) ),
-	BP_MC10_ROM(.address = 0xf883, .handler = DELEGATE_INIT(do_auto_event, NULL) ),
-	BP_MX1600_BAS_ROM(.address = 0xa1cb, .handler = DELEGATE_INIT(do_auto_event, NULL) ),
-	BP_DRAGON_ROM(.address = 0xbbc5, .handler = DELEGATE_INIT(do_rts, NULL) ),
-	BP_COCO_ROM(.address = 0xa7d3, .handler = DELEGATE_INIT(do_rts, NULL) ),
-	BP_MC10_ROM(.address = 0xf83f, .handler = DELEGATE_INIT(do_rts, NULL) ),
+static struct machine_bp_entry basic_command_breakpoint[] = {
+	{ "kbd.scan_key", do_rts },
+	{ "POLCAT", do_auto_event },
+	{ "delay_1ms", do_rts },
 };
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -126,10 +115,10 @@ struct auto_kbd *auto_kbd_new(struct machine *m) {
 	struct auto_kbd *ak = xmalloc(sizeof(*ak));
 	*ak = (struct auto_kbd){0};
 
+	assert(DELEGATE_DEFINED(m->debug.cpu.set_flag));
+
 	ak->machine = m;
-	ak->debug_cpu = (struct debug_cpu *)part_component_by_id_is_a((struct part *)m, "CPU", "DEBUG-CPU");
-	ak->is_6809 = part_is_a(&ak->debug_cpu->part, "MC6809");
-	ak->is_6803 = part_is_a(&ak->debug_cpu->part, "MC6803");
+	ak->regno_a = debug_register_by_name(m->debug.target, "a");
 	ak->sg6_mode = 0;
 	ak->sg4_colour = 0x80;
 	ak->sg6_colour = 0x80;
@@ -138,9 +127,7 @@ struct auto_kbd *auto_kbd_new(struct machine *m) {
 }
 
 void auto_kbd_free(struct auto_kbd *ak) {
-	if (ak->debug_cpu) {
-		machine_bp_remove_list(ak->machine, basic_command_breakpoint);
-	}
+	machine_remove_breakpoint_all(ak->machine, ak);
 	slist_free_full(ak->auto_event_list, (slist_free_func)auto_event_free_void);
 	free(ak);
 }
@@ -223,31 +210,27 @@ static void auto_event_free(struct auto_event *ae) {
 	free(ae);
 }
 
-static void do_rts(void *sptr) {
+static void do_rts(void *sptr, bool RnW, uint32_t A) {
 	struct auto_kbd *ak = sptr;
+	(void)RnW;
+	(void)A;
 	ak->machine->op_rts(ak->machine);
 }
 
-static void do_auto_event(void *sptr) {
+static void do_auto_event(void *sptr, bool RnW, uint32_t A) {
 	struct auto_kbd *ak = sptr;
-	struct MC6801 *cpu01 = (struct MC6801 *)ak->debug_cpu;
-	struct MC6809 *cpu09 = (struct MC6809 *)ak->debug_cpu;
+	(void)RnW;
+	(void)A;
 
 	if (!ak->auto_event_list)
 		return;
 
-	// Default to no key pressed
-	if (ak->is_6809 && cpu09) {
-		MC6809_REG_A(cpu09) = 0;
-		cpu09->reg_cc |= 4;
-	}
-	if (ak->is_6803 && cpu01) {
-		MC6801_REG_A(cpu01) = 0;
-		cpu01->reg_cc |= 4;
-	}
+	// A is register 1 in all supported architecture
+	debug_set_register(ak->machine->debug.target, ak->regno_a, 0);
+	DELEGATE_CALL(ak->machine->debug.cpu.set_flag, debug_cpu_flag_zero, 1);
 
 	struct auto_event *ae = ak->auto_event_list->data;
-	_Bool next_event = 0;
+	bool next_event = 0;
 
 	if (ae->type == auto_type_basic_command) {
 		// type a command into BASIC
@@ -255,14 +238,8 @@ static void do_auto_event(void *sptr) {
 			uint8_t byte = ae->data.string[ak->command_index++];
 			// CHR$(0)="[" on Dragon 200-E, so clear Z flag even if zero,
 			// as otherwise BASIC will skip it.
-			if (ak->is_6809 && cpu09) {
-				MC6809_REG_A(cpu09) = byte;
-				cpu09->reg_cc &= ~4;
-			}
-			if (ak->is_6803 && cpu01) {
-				MC6801_REG_A(cpu01) = byte;
-				cpu01->reg_cc &= ~4;
-			}
+			debug_set_register(ak->machine->debug.target, ak->regno_a, byte);
+			DELEGATE_CALL(ak->machine->debug.cpu.set_flag, debug_cpu_flag_zero, 0);
 		}
 		if (ak->command_index >= sdslen(ae->data.string)) {
 			next_event = 1;
@@ -281,14 +258,8 @@ static void do_auto_event(void *sptr) {
 			if (ae->data.basic_file.utf8)
 				byte = parse_char(ak, byte);
 			if (byte >= 0) {
-				if (ak->is_6809 && cpu09) {
-					MC6809_REG_A(cpu09) = byte;
-					cpu09->reg_cc &= ~4;
-				}
-				if (ak->is_6803 && cpu01) {
-					MC6801_REG_A(cpu01) = byte;
-					cpu01->reg_cc &= ~4;
-				}
+				debug_set_register(ak->machine->debug.target, ak->regno_a, byte);
+				DELEGATE_CALL(ak->machine->debug.cpu.set_flag, debug_cpu_flag_zero, 0);
 				break;
 			}
 		}
@@ -304,7 +275,7 @@ static void do_auto_event(void *sptr) {
 	ak->machine->op_rts(ak->machine);
 
 	if (!ak->auto_event_list) {
-		machine_bp_remove_list(ak->machine, basic_command_breakpoint);
+		machine_remove_breakpoint_all(ak->machine, ak);
 	}
 }
 
@@ -640,9 +611,9 @@ static sds parse_string(struct auto_kbd *ak, sds s) {
 }
 
 static void queue_auto_event(struct auto_kbd *ak, struct auto_event *ae) {
-	machine_bp_remove_list(ak->machine, basic_command_breakpoint);
+	machine_remove_breakpoint_all(ak->machine, ak);
 	ak->auto_event_list = slist_append(ak->auto_event_list, ae);
 	if (ak->auto_event_list) {
-		machine_bp_add_list(ak->machine, basic_command_breakpoint, ak);
+		machine_add_breakpoint_list(ak->machine, basic_command_breakpoint, ak);
 	}
 }

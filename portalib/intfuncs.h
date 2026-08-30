@@ -2,7 +2,7 @@
  *
  *  \brief Integer manipulations.
  *
- *  \copyright Copyright 2021-2024 Ciaran Anscomb
+ *  \copyright Copyright 2021-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of Portalib.
  *
@@ -57,9 +57,9 @@ inline int int_clamp_u8(int v) {
 //
 // from https://graphics.stanford.edu/~seander/bithacks.html
 
-inline _Bool u32_parity(uint32_t val) {
+inline bool u32_parity(uint32_t val) {
 #ifdef HAVE___BUILTIN_PARITY
-	return (_Bool)__builtin_parity(val);
+	return (bool)__builtin_parity(val);
 #else
 	val ^= val >> 16;
 	val ^= val >> 8;
@@ -67,5 +67,15 @@ inline _Bool u32_parity(uint32_t val) {
 	return (0x6996 >> (val & 15)) & 1;
 #endif
 }
+
+// Next power-of-two
+
+uint32_t u32_nextpow2(uint32_t v);
+
+// Quantise positive integer against sorted list of options.
+// Terminate list with a negative number.
+// dfl is default if v not greater than any option.
+
+int int_floor_list(int v, int dfl, ...);
 
 #endif

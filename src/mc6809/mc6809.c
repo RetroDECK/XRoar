@@ -2,7 +2,7 @@
  *
  *  \brief Motorola MC6809 CPU.
  *
- *  \copyright Copyright 2003-2025 Ciaran Anscomb
+ *  \copyright Copyright 2003-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -103,16 +103,16 @@ const struct ser_struct_data mc6809_ser_struct_data = {
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-extern inline void MC6809_HALT_SET(struct MC6809 *cpu, _Bool val);
-extern inline void MC6809_NMI_SET(struct MC6809 *cpu, _Bool val);
-extern inline void MC6809_FIRQ_SET(struct MC6809 *cpu, _Bool val);
-extern inline void MC6809_IRQ_SET(struct MC6809 *cpu, _Bool val);
+// Set interrupt state
+
+extern inline void MC6809_HALT_SET(struct MC6809 *cpu, bool val);
+extern inline void MC6809_NMI_SET(struct MC6809 *cpu, bool val);
+extern inline void MC6809_FIRQ_SET(struct MC6809 *cpu, bool val);
+extern inline void MC6809_IRQ_SET(struct MC6809 *cpu, bool val);
 
 /*
  * External interface
  */
-
-static void mc6809_set_pc(void *sptr, unsigned pc);
 
 static void mc6809_reset(struct MC6809 *cpu);
 static void mc6809_run(struct MC6809 *cpu);
@@ -179,14 +179,30 @@ static const struct partdb_entry_funcs mc6809_funcs = {
 
 const struct partdb_entry mc6809_part = { .name = "MC6809", .description = "Motorola | MC6809E CPU", .funcs = &mc6809_funcs };
 
+// Debug interface helpers
+
+static const struct debug_feature *features[] = { &m6809_core_feature };
+static uint32_t mc6809_get_register(void *sptr, int r);
+static void mc6809_set_register(void *sptr, int r, uint32_t v);
+
 static struct part *mc6809_allocate(void) {
 	struct MC6809 *cpu = part_new(sizeof(*cpu));
-	struct part *p = &cpu->debug_cpu.part;
+	struct part *p = &cpu->part;
 
 	*cpu = (struct MC6809){0};
 
-	cpu->debug_cpu.get_pc = DELEGATE_AS0(unsigned, mc6809_get_pc, cpu);
-	cpu->debug_cpu.set_pc = DELEGATE_AS1(void, unsigned, mc6809_set_pc, cpu);
+	cpu->debug.cpu.architecture = "m6809";
+	cpu->debug.cpu.endian = debug_endian_big;
+	cpu->debug.cpu.register_ps = 0;  // CC
+	cpu->debug.cpu.register_sp = 7;  // S
+	cpu->debug.cpu.register_pc = 8;  // PC
+	cpu->debug.cpu.get_flag = DELEGATE_AS1(bool, int, mc6809_get_flag, cpu);
+	cpu->debug.cpu.set_flag = DELEGATE_AS2(void, int, bool, mc6809_set_flag, cpu);
+
+	cpu->debug.part.nfeatures = ARRAY_N_ELEMENTS(features);
+	cpu->debug.part.feature = features;
+	cpu->debug.part.get_register = DELEGATE_AS1(uint32, int, mc6809_get_register, cpu);
+	cpu->debug.part.set_register = DELEGATE_AS2(void, int, uint32, mc6809_set_register, cpu);
 
 	cpu->reset = mc6809_reset;
 	cpu->run = mc6809_run;
@@ -221,17 +237,12 @@ static void mc6809_free(struct part *p) {
 #endif
 }
 
-_Bool mc6809_is_a(struct part *p, const char *name) {
+bool mc6809_is_a(struct part *p, const char *name) {
 	(void)p;
         return strcmp(name, "DEBUG-CPU") == 0;
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-
-unsigned mc6809_get_pc(void *sptr) {
-	struct MC6809 *cpu = sptr;
-	return cpu->reg_pc;
-}
 
 static void mc6809_reset(struct MC6809 *cpu) {
 	cpu->halt = cpu->nmi = 0;
@@ -303,7 +314,7 @@ static void mc6809_run(struct MC6809 *cpu) {
 				cpu->page = 0;
 				// Instruction fetch hook called here so that machine
 				// can be stopped beforehand.
-				DELEGATE_SAFE_CALL(cpu->debug_cpu.instruction_hook);
+				DELEGATE_SAFE_CALL(cpu->instruction_hook, REG_PC);
 #ifdef TRACE
 				cpu->trace_pc = cpu->trace_next_pc = REG_PC;
 				cpu->trace_nbytes = 0;
@@ -453,7 +464,7 @@ static void mc6809_run(struct MC6809 *cpu) {
 				case 0x4: tmp1 = op_lsr(cpu, tmp1); break; // LSR, LSRA, LSRB
 				case 0x6: tmp1 = op_ror(cpu, tmp1); break; // ROR, RORA, RORB
 				case 0x7: tmp1 = op_asr(cpu, tmp1); break; // ASR, ASRA, ASRB
-				case 0x8: tmp1 = op_asl(cpu, tmp1); break; // ASL, ASLA, ASLB
+				case 0x8: tmp1 = op_lsl(cpu, tmp1); break; // LSL, LSLA, LSLB
 				case 0x9: tmp1 = op_rol(cpu, tmp1); break; // ROL, ROLA, ROLB
 				case 0xa: tmp1 = op_dec(cpu, tmp1); break; // DEC, DECA, DECB
 				case 0xb: // DEC illegal [hoglet67]
@@ -1366,16 +1377,6 @@ static void mc6809_run(struct MC6809 *cpu) {
 
 }
 
-static void mc6809_set_pc(void *sptr, unsigned pc) {
-	struct MC6809 *cpu = sptr;
-	REG_PC = pc;
-#ifdef TRACE
-	cpu->trace_pc = cpu->trace_next_pc = pc;
-	cpu->trace_nbytes = 0;
-#endif
-	cpu->state = mc6809_state_next_instruction;
-}
-
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 /*
@@ -1506,9 +1507,14 @@ static void instruction_posthook(struct MC6809 *cpu) {
 #ifdef TRACE
 	if (UNLIKELY(logging.trace_cpu)) {
 		mc6809_trace_instruction(cpu->tracer, cpu->trace_pc, cpu->trace_nbytes, cpu->trace_bytes);
+		if (logging.trace_cpu_counter) {
+			if (--logging.trace_cpu_counter == 0) {
+				logging.trace_cpu = 0;
+			}
+		}
 	}
 #endif
-	DELEGATE_SAFE_CALL(cpu->debug_cpu.instruction_posthook);
+	DELEGATE_SAFE_CALL(cpu->instruction_posthook);
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -1544,4 +1550,109 @@ static uint8_t op_xclr(struct MC6809 *cpu, uint8_t in) {
 	CLR_NZV;
 	REG_CC |= CC_Z;
 	return 0;
+}
+
+// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+// Debug interface
+
+static const struct debug_feature_field feature_type_cc_flags_fields[] = {
+	{ .name = "C", .start = 0, .end = 0, .type = &debug_feature_type_uint8 },
+	{ .name = "V", .start = 1, .end = 1, .type = &debug_feature_type_uint8 },
+	{ .name = "Z", .start = 2, .end = 2, .type = &debug_feature_type_uint8 },
+	{ .name = "N", .start = 3, .end = 3, .type = &debug_feature_type_uint8 },
+	{ .name = "I", .start = 4, .end = 4, .type = &debug_feature_type_uint8 },
+	{ .name = "H", .start = 5, .end = 5, .type = &debug_feature_type_uint8 },
+	{ .name = "F", .start = 6, .end = 6, .type = &debug_feature_type_uint8 },
+	{ .name = "E", .start = 7, .end = 7, .type = &debug_feature_type_uint8 },
+};
+
+static const struct debug_feature_type feature_type_cc_flags = {
+	.type = debug_feature_base_type_struct,
+	.id = "cc_flags",
+	.size = 1,
+	.as_struct = {
+		.nfields = ARRAY_N_ELEMENTS(feature_type_cc_flags_fields),
+		feature_type_cc_flags_fields
+	}
+};
+
+static const struct debug_feature_type *feature_types[] = {
+	&feature_type_cc_flags,
+};
+
+static const struct debug_feature_reg feature_regs[] = {
+	{ .name = "cc", .bitsize = 8, .type = &feature_type_cc_flags },
+	{ .name = "a", .bitsize = 8, .type = &debug_feature_type_uint8 },
+	{ .name = "b", .bitsize = 8, .type = &debug_feature_type_uint8 },
+	{ .name = "dp", .bitsize = 8, .type = &debug_feature_type_uint8 },
+	{ .name = "x", .bitsize = 16, .type = &debug_feature_type_uint16 },
+	{ .name = "y", .bitsize = 16, .type = &debug_feature_type_uint16 },
+	{ .name = "u", .bitsize = 16, .type = &debug_feature_type_uint16 },
+	{ .name = "s", .bitsize = 16, .type = &debug_feature_type_uint16 },
+	{ .name = "pc", .bitsize = 16, .type = &debug_feature_type_code_ptr16 },
+};
+
+const struct debug_feature m6809_core_feature = {
+	"org.gnu.gdb.m6809.core",
+	ARRAY_N_ELEMENTS(feature_types), feature_types,
+	ARRAY_N_ELEMENTS(feature_regs), feature_regs
+};
+
+static uint32_t mc6809_get_register(void *sptr, int r) {
+	struct MC6809 *cpu = sptr;
+	switch (r) {
+	case 0: return REG_CC;
+	case 1: return REG_A;
+	case 2: return REG_B;
+	case 3: return REG_DP;
+	case 4: return REG_X;
+	case 5: return REG_Y;
+	case 6: return REG_U;
+	case 7: return REG_S;
+	case 8: return REG_PC;
+	default: break;
+	}
+	return (uint32_t)-1;
+}
+
+static void mc6809_set_register(void *sptr, int r, uint32_t v) {
+	struct MC6809 *cpu = sptr;
+	switch (r) {
+	case 0: REG_CC = v; break;
+	case 1: REG_A = v; break;
+	case 2: REG_B = v; break;
+	case 3: REG_DP = v; break;
+	case 4: REG_X = v; break;
+	case 5: REG_Y = v; break;
+	case 6: REG_U = v; break;
+	case 7: REG_S = v; break;
+	case 8: REG_PC = v; break;
+	default: break;
+	}
+}
+
+static uint8_t flag_bit(int n) {
+	switch (n) {
+	case debug_cpu_flag_carry: return CC_C;
+	case debug_cpu_flag_overflow: return CC_V;
+	case debug_cpu_flag_zero: return CC_Z;
+	case debug_cpu_flag_negative: return CC_N;
+	default: break;
+	}
+	return 0;
+}
+
+bool mc6809_get_flag(void *sptr, int n) {
+	struct MC6809 *cpu = sptr;
+	return REG_CC & flag_bit(n);
+}
+
+void mc6809_set_flag(void *sptr, int n, bool v) {
+	struct MC6809 *cpu = sptr;
+	uint8_t bit = flag_bit(n);
+	if (v)
+		REG_CC |= bit;
+	else
+		REG_CC &= ~bit;
 }

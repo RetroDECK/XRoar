@@ -2,7 +2,7 @@
  *
  *  \brief GTK+ 2 file requester module.
  *
- *  \copyright Copyright 2008-2023 Ciaran Anscomb
+ *  \copyright Copyright 2008-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -40,10 +40,10 @@
 struct filereq_interface_gtk2 {
 	struct filereq_interface public;
 
-	GtkWidget *top_window;
+	struct ui_gtk2_interface *ui_gtk2;
+
 	GtkWidget *load_dialog;
 	GtkWidget *save_dialog;
-	gchar *filename;
 };
 
 static void *filereq_gtk2_new(void *cfg);
@@ -65,11 +65,11 @@ static void *filereq_gtk2_new(void *sptr) {
 	frgtk2->public.load_filename = DELEGATE_AS1(charp, charcp, load_filename, frgtk2);
 	frgtk2->public.save_filename = DELEGATE_AS1(charp, charcp, save_filename, frgtk2);
 
+	frgtk2->ui_gtk2 = ui_gtk2;
+
 	// If running as part of the general GTK+ UI, fetch its top window
 	// widget.  Otherwise, we need to initialise GTK+ here.
-	if (ui_gtk2) {
-		frgtk2->top_window = ui_gtk2->top_window;
-	} else {
+	if (!ui_gtk2) {
 		gtk_init(NULL, NULL);
 	}
 	return frgtk2;
@@ -77,20 +77,24 @@ static void *filereq_gtk2_new(void *sptr) {
 
 static void filereq_gtk2_free(void *sptr) {
 	struct filereq_interface_gtk2 *frgtk2 = sptr;
-	free(frgtk2->filename);
-	frgtk2->filename = NULL;
+	if (!frgtk2->ui_gtk2) {
+		if (frgtk2->load_dialog)
+			gtk_widget_destroy(frgtk2->load_dialog);
+		if (frgtk2->save_dialog)
+			gtk_widget_destroy(frgtk2->save_dialog);
+	}
 	free(frgtk2);
 }
 
 static char *load_filename(void *sptr, char const *title) {
 	struct filereq_interface_gtk2 *frgtk2 = sptr;
-	if (frgtk2->filename) {
-		g_free(frgtk2->filename);
-		frgtk2->filename = NULL;
-	}
+	char *filename = NULL;
+
+	GtkWidget *top_window = frgtk2->ui_gtk2 ? frgtk2->ui_gtk2->top_window : NULL;
+
 	if (!frgtk2->load_dialog) {
 		frgtk2->load_dialog = gtk_file_chooser_dialog_new(title,
-		    GTK_WINDOW(frgtk2->top_window), GTK_FILE_CHOOSER_ACTION_OPEN,
+		    GTK_WINDOW(top_window), GTK_FILE_CHOOSER_ACTION_OPEN,
 		    GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
 		    GTK_STOCK_OPEN, GTK_RESPONSE_ACCEPT, NULL);
 	} else {
@@ -100,26 +104,30 @@ static char *load_filename(void *sptr, char const *title) {
 		}
 	}
 	if (gtk_dialog_run(GTK_DIALOG(frgtk2->load_dialog)) == GTK_RESPONSE_ACCEPT) {
-		frgtk2->filename = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(frgtk2->load_dialog));
+		gchar *gfilename = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(frgtk2->load_dialog));
+		if (gfilename) {
+			filename = xstrdup(gfilename);
+			g_free(gfilename);
+		}
 	}
 	gtk_widget_hide(frgtk2->load_dialog);
-	if (!frgtk2->top_window) {
+	if (!top_window) {
 		while (gtk_events_pending()) {
 			gtk_main_iteration();
 		}
 	}
-	return frgtk2->filename;
+	return filename;
 }
 
 static char *save_filename(void *sptr, char const *title) {
 	struct filereq_interface_gtk2 *frgtk2 = sptr;
-	if (frgtk2->filename) {
-		g_free(frgtk2->filename);
-		frgtk2->filename = NULL;
-	}
+	char *filename = NULL;
+
+	GtkWidget *top_window = frgtk2->ui_gtk2 ? frgtk2->ui_gtk2->top_window : NULL;
+
 	if (!frgtk2->save_dialog) {
 		frgtk2->save_dialog = gtk_file_chooser_dialog_new(title,
-		    GTK_WINDOW(frgtk2->top_window), GTK_FILE_CHOOSER_ACTION_SAVE,
+		    GTK_WINDOW(top_window), GTK_FILE_CHOOSER_ACTION_SAVE,
 		    GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
 		    GTK_STOCK_SAVE, GTK_RESPONSE_ACCEPT, NULL);
 		gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(frgtk2->save_dialog), TRUE);
@@ -130,13 +138,17 @@ static char *save_filename(void *sptr, char const *title) {
 		}
 	}
 	if (gtk_dialog_run(GTK_DIALOG(frgtk2->save_dialog)) == GTK_RESPONSE_ACCEPT) {
-		frgtk2->filename = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(frgtk2->save_dialog));
+		gchar *gfilename = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(frgtk2->save_dialog));
+		if (gfilename) {
+			filename = xstrdup(gfilename);
+			g_free(gfilename);
+		}
 	}
 	gtk_widget_hide(frgtk2->save_dialog);
-	if (!frgtk2->top_window) {
+	if (!top_window) {
 		while (gtk_events_pending()) {
 			gtk_main_iteration();
 		}
 	}
-	return frgtk2->filename;
+	return filename;
 }

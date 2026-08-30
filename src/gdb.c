@@ -2,7 +2,7 @@
  *
  *  \brief GDB protocol support.
  *
- *  \copyright Copyright 2013-2024 Ciaran Anscomb
+ *  \copyright Copyright 2013-2026 Ciaran Anscomb
  *
  *  \copyright Copyright 2021 Tormod Volden
  *
@@ -20,27 +20,10 @@
  * Support a subset of the gdb protocol over a socket.  See
  * http://sourceware.org/gdb/onlinedocs/gdb/Remote-Protocol.html
  *
- * The following registers are accessible:
+ * Accessible registers are defined per-machine.
 
- *    | Index | Name  | Bits
- *    | :---- | :---- | :----
- *    | 0     | CC    | 8
- *    | 1     | A     | 8
- *    | 2     | B     | 8
- *    | 3     | DP    | 8
- *    | 4     | X     | 16
- *    | 5     | Y     | 16
- *    | 6     | U     | 16
- *    | 7     | S     | 16
- *    | 8     | PC    | 16
- *    | 9     | MD    | 8       (HD6309)
- *    | 10    | E     | 8       (HD6309)
- *    | 11    | F     | 8       (HD6309)
- *    | 12    | V     | 16      (HD6309)
-
- * 'g' packet responses will contain 14 hex pairs comprising the 6809 register,
- * and either a further 5 hex pairs for the 6309 registers, or 'xx'.  'G'
- * packets must supply 19 values, either hex pairs or 'xx'.
+ * 'g' packet responses will contain hex pairs comprising all registers the
+ * machine interface exposes.
  *
  * 'm' and 'M' packets will read or write translated memory addresses (as seen
  * by the CPU).
@@ -49,16 +32,8 @@
  *
  * Some standard, and some vendor-specific general queries are supported:
 
- *      qxroar.sam    | XXXX  | get SAM register, reply is 4 hex digits
- *      qSupported    | XX... | report PacketSize
- *      qAttached     | 1     | always report attached
-
- * Only these vendor-specific general sets are supported:
-
- *      Qxroar.sam:XXXX       | set SAM register (4 hex digits)
-
- * TODO: machine-specific handling like SAM registers needs to be devolved to a
- * machine interface, then we can add GIME register querying too.
+ *      qSupported      | XX... | report PacketSize
+ *      qAttached       | 1     | always report attached
 
  */
 
@@ -71,6 +46,7 @@
 #define _BSD_SOURCE
 #define _DARWIN_C_SOURCE
 
+#include <assert.h>
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
@@ -116,13 +92,6 @@
 struct gdb_interface_private {
 	struct machine *machine;
 
-	struct MC6809 *cpu;
-	struct MC6883 *sam;
-	_Bool is_6309;
-
-	// Breakpoint session
-	struct bp_session *bp_session;
-
 	// Thread info
 	int listenfd;
 	struct addrinfo *info;
@@ -130,7 +99,7 @@ struct gdb_interface_private {
 	int sockfd;
 
 	// Session state
-	_Bool no_ack_mode;
+	bool no_ack_mode;
 
 	// Run state
 	enum gdb_run_state run_state;
@@ -151,8 +120,8 @@ enum gdb_error {
 	GDBE_WRITE_ERROR,
 };
 
-static char in_packet[1025];
-static char packet[1025];
+static uint8_t in_packet[1025];
+static uint8_t packet[1025];
 
 static ssize_t read_packet(struct gdb_interface_private *gip, void *buf, size_t count);
 static ssize_t send_packet(struct gdb_interface_private *gip, const void *buf, size_t count);
@@ -171,38 +140,32 @@ static void general_set(struct gdb_interface_private *gip, char *args);  // Q
 static void add_breakpoint(struct gdb_interface_private *gip, char *args);  // Z
 static void remove_breakpoint(struct gdb_interface_private *gip, char *args);  // z
 
+static int qRcmd(struct gdb_interface_private *gip, char *args);
+static void qXfer(struct gdb_interface_private *gip,
+		  const char *src, size_t src_length,
+		  size_t offset, size_t length);
 static void send_supported(struct gdb_interface_private *gip, char *args);  // qSupported
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
+static int set_register_hex(struct gdb_interface_private *gip, int regno,
+			    size_t ssize, char *src);
+static int get_register_hex(struct gdb_interface_private *gip, int regno,
+			    size_t dsize, char *dest);
 static int hexdigit(char c);
 static int hex8(char *s);
-static int hex16(char *s);
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-struct gdb_interface *gdb_interface_new(const char *hostname, const char *portname, struct machine *m, struct bp_session *bp_session) {
+struct gdb_interface *gdb_interface_new(const char *hostname, const char *portname, struct machine *m) {
 	if (!m)
 		return NULL;
-
-	struct MC6809 *cpu = (struct MC6809 *)part_component_by_id_is_a(&m->part, "CPU", "MC6809");
-	if (!cpu) {
-		LOG_MOD_WARN("gdb", "MC6809 CPU not found - not enabling GDB support\n");
-		return NULL;
-	}
-
-	struct MC6883 *sam = (struct MC6883 *)part_component_by_id_is_a(&m->part, "SAM", "SN74LS783");
 
 	struct gdb_interface_private *gip = xmalloc(sizeof(*gip));
 	*gip = (struct gdb_interface_private){0};
 
 	gip->machine = m;
-	gip->cpu = cpu;
-	gip->sam = sam;
-	gip->bp_session = bp_session;
 	gip->run_state = gdb_run_state_running;
-
-	gip->is_6309 = (strcmp(((struct part *)cpu)->partdb->name, "HD6309") == 0);
 
 	struct addrinfo hints;
 	if (!hostname)
@@ -254,6 +217,9 @@ failed:
 	if (gip->listenfd != -1) {
 		close(gip->listenfd);
 	}
+	if (gip->info) {
+		freeaddrinfo(gip->info);
+	}
 	free(gip);
 	return NULL;
 }
@@ -300,7 +266,7 @@ void gdb_run_unlock(struct gdb_interface *gi) {
 	pthread_mutex_unlock(&gip->run_state_mt);
 }
 
-static void gdb_handle_signal(struct gdb_interface_private *gip, int sig, _Bool ack) {
+static void gdb_handle_signal(struct gdb_interface_private *gip, int sig, bool ack) {
 	gip->last_signal = sig;
 	if (ack)
 		send_last_signal(gip);
@@ -328,7 +294,7 @@ static void gdb_machine_single_step(struct gdb_interface_private *gip) {
 	pthread_mutex_unlock(&gip->run_state_mt);
 }
 
-static void gdb_machine_signal(struct gdb_interface_private *gip, int sig, _Bool ack) {
+static void gdb_machine_signal(struct gdb_interface_private *gip, int sig, bool ack) {
 	pthread_mutex_lock(&gip->run_state_mt);
 	if (gip->run_state == gdb_run_state_running) {
 		gip->machine->signal(gip->machine, sig);
@@ -387,8 +353,10 @@ static void *handle_tcp_sock(void *sptr) {
 		}
 		LOG_MOD_DEBUG_GDB(LOG_GDB_CONNECT, "gdb", "connection accepted\n");
 
+		gip->no_ack_mode = 0;
+
 		gdb_machine_signal(gip, MACHINE_SIGINT, 0);
-		_Bool attached = 1;
+		bool attached = 1;
 		while (attached) {
 			ssize_t l = read_packet(gip, in_packet, sizeof(in_packet));
 			if (l == -GDBE_BREAK) {
@@ -427,7 +395,7 @@ static void *handle_tcp_sock(void *sptr) {
 			if (!gip->no_ack_mode && send_char(gip, '+') < 0)
 				break;
 
-			char *args = &in_packet[1];
+			uint8_t *args = &in_packet[1];
 
 			switch (in_packet[0]) {
 
@@ -449,31 +417,31 @@ static void *handle_tcp_sock(void *sptr) {
 				break;
 
 			case 'G':
-				set_general_registers(gip, args);
+				set_general_registers(gip, (char *)args);
 				break;
 
 			case 'm':
-				send_memory(gip, args);
+				send_memory(gip, (char *)args);
 				break;
 
 			case 'M':
-				set_memory(gip, args);
+				set_memory(gip, (char *)args);
 				break;
 
 			case 'p':
-				send_register(gip, args);
+				send_register(gip, (char *)args);
 				break;
 
 			case 'P':
-				set_register(gip, args);
+				set_register(gip, (char *)args);
 				break;
 
 			case 'q':
-				general_query(gip, args);
+				general_query(gip, (char *)args);
 				break;
 
 			case 'Q':
-				general_set(gip, args);
+				general_set(gip, (char *)args);
 				break;
 
 			case 's':
@@ -481,11 +449,11 @@ static void *handle_tcp_sock(void *sptr) {
 				break;
 
 			case 'z':
-				remove_breakpoint(gip, args);
+				remove_breakpoint(gip, (char *)args);
 				break;
 
 			case 'Z':
-				add_breakpoint(gip, args);
+				add_breakpoint(gip, (char *)args);
 				break;
 
 			default:
@@ -607,9 +575,12 @@ static ssize_t read_packet(struct gdb_interface_private *gip, void *buf, size_t 
 	return -GDBE_READ_ERROR;
 }
 
+// Send a standard response packet.  Format is '$' followed by escaped data,
+// followed by '#' and a 2-byte hex checksum.
+
 static ssize_t send_packet(struct gdb_interface_private *gip, const void *buf, size_t count) {
 	const char *cbuf = buf;
-	char tmpbuf[4];
+	char tmpbuf[16];
 	uint8_t csum = 0;
 
 	// Apply Linux write() limit
@@ -622,6 +593,7 @@ static ssize_t send_packet(struct gdb_interface_private *gip, const void *buf, s
 		return -GDBE_WRITE_ERROR;
 	}
 
+	size_t j = 0;
 	for (size_t i = 0; i < count; ++i) {
 		csum += cbuf[i];
 		switch (cbuf[i]) {
@@ -629,17 +601,18 @@ static ssize_t send_packet(struct gdb_interface_private *gip, const void *buf, s
 		case '$':
 		case 0x7d:
 		case '*':
-			tmpbuf[0] = 0x7d;
-			tmpbuf[1] = cbuf[i] ^ 0x20;
-			if (send(gip->sockfd, tmpbuf, 2, 0) < 0) {
-				return -GDBE_WRITE_ERROR;
-			}
+			tmpbuf[j++] = 0x7d;
+			tmpbuf[j++] = cbuf[i] ^ 0x20;
 			break;
 		default:
-			if (send(gip->sockfd, &cbuf[i], 1, 0) < 0) {
+			tmpbuf[j++] = cbuf[i];
+			break;
+		}
+		if (i == (count - 1) || j >= (sizeof(tmpbuf) - 1)) {
+			if (send(gip->sockfd, tmpbuf, j, 0) < 0) {
 				return -GDBE_WRITE_ERROR;
 			}
-			break;
+			j = 0;
 		}
 	}
 	snprintf(tmpbuf, sizeof(tmpbuf), "#%02x", (unsigned)csum);
@@ -663,9 +636,14 @@ static ssize_t send_packet(struct gdb_interface_private *gip, const void *buf, s
 	return count;
 }
 
+// Wrapper sends a NUL-terminated string as a response packet.
+
 static ssize_t send_packet_string(struct gdb_interface_private *gip, const char *string) {
 	return send_packet(gip, string, strlen(string));
 }
+
+// Generates a hex-encoded response packet and sends it.  This is only
+// currently used for the weird format of qRcmd responses.
 
 static ssize_t send_packet_hexstring(struct gdb_interface_private *gip, const char *string) {
 	size_t count = strlen(string);
@@ -675,10 +653,10 @@ static ssize_t send_packet_hexstring(struct gdb_interface_private *gip, const ch
 		count = 0X3ffff800;
 	}
 
-	char *hs = xmalloc(count * 2);
+	char *hs = xmalloc((count * 2) + 1);
 	char *hsp = hs;
 	for (size_t i = 0; i < count; ++i) {
-		hsp += sprintf(hsp, "%02x", string[i]);
+		hsp += snprintf(hsp, 3, "%02x", (uint8_t)string[i]);
 	}
 	ssize_t ret = send_packet(gip, hs, count * 2);
 	free(hs);
@@ -701,69 +679,38 @@ static void send_last_signal(struct gdb_interface_private *gip) {
 }
 
 static void send_general_registers(struct gdb_interface_private *gip) {
-	sprintf(packet, "%02x%02x%02x%02x%04x%04x%04x%04x%04x",
-		 gip->cpu->reg_cc,
-		 MC6809_REG_A(gip->cpu),
-		 MC6809_REG_B(gip->cpu),
-		 gip->cpu->reg_dp,
-		 gip->cpu->reg_x,
-		 gip->cpu->reg_y,
-		 gip->cpu->reg_u,
-		 gip->cpu->reg_s,
-		 gip->cpu->reg_pc);
-	if (gip->is_6309) {
-		sprintf(packet + 28, "%02x%02x%02x%04x",
-			 ((struct HD6309 *)gip->cpu)->reg_md,
-			 HD6309_REG_E(((struct HD6309 *)gip->cpu)),
-			 HD6309_REG_F(((struct HD6309 *)gip->cpu)),
-			 ((struct HD6309 *)gip->cpu)->reg_v);
-	} else {
-		strcpy(packet + 28, "xxxxxxxxxx");
+	// Fetch all registers into buffer
+	char *dest = (char *)packet;
+	unsigned dsize = (sizeof(packet) - 1) / 2;
+	for (unsigned i = 0; i < gip->machine->debug.target->nregs; ++i) {
+		int n = get_register_hex(gip, i, dsize, dest);
+		if (n < 0)
+			break;
+		dest += n;
+		dsize -= n;
 	}
-	send_packet_string(gip, packet);
+	send_packet_string(gip, (char *)packet);
 }
 
 static void set_general_registers(struct gdb_interface_private *gip, char *args) {
-	if (strlen(args) != 38) {
-		send_packet_string(gip, "E00");
-		return;
-	}
-	int tmp;
-	if ((tmp = hex8(args)) >= 0)
-		gip->cpu->reg_cc = tmp;
-	if ((tmp = hex8(args+2)) >= 0)
-		MC6809_REG_A(gip->cpu) = tmp;
-	if ((tmp = hex8(args+4)) >= 0)
-		MC6809_REG_B(gip->cpu) = tmp;
-	if ((tmp = hex8(args+6)) >= 0)
-		gip->cpu->reg_dp = tmp;
-	if ((tmp = hex16(args+8)) >= 0)
-		gip->cpu->reg_x = tmp;
-	if ((tmp = hex16(args+12)) >= 0)
-		gip->cpu->reg_y = tmp;
-	if ((tmp = hex16(args+16)) >= 0)
-		gip->cpu->reg_u = tmp;
-	if ((tmp = hex16(args+20)) >= 0)
-		gip->cpu->reg_s = tmp;
-	if ((tmp = hex16(args+24)) >= 0)
-		gip->cpu->reg_pc = tmp;
-	if (gip->is_6309) {
-		if ((tmp = hex8(args+28)) >= 0)
-			((struct HD6309 *)gip->cpu)->reg_md = tmp;
-		if ((tmp = hex8(args+30)) >= 0)
-			HD6309_REG_E(((struct HD6309 *)gip->cpu)) = tmp;
-		if ((tmp = hex8(args+32)) >= 0)
-			HD6309_REG_F(((struct HD6309 *)gip->cpu)) = tmp;
-		if ((tmp = hex16(args+34)) >= 0)
-			((struct HD6309 *)gip->cpu)->reg_v = tmp;
+	size_t asize = strlen(args);
+	for (unsigned i = 0; i < gip->machine->debug.target->nregs; ++i) {
+		int n = set_register_hex(gip, i, asize, args);
+		if (n < 0)
+			break;
+		args += n;
 	}
 	send_packet_string(gip, "OK");
 }
 
+// Response handler for 'm' (read memory)
+
 static void send_memory(struct gdb_interface_private *gip, char *args) {
 	char *addr = strsep(&args, ",");
-	if (!args || !addr)
-		goto error;
+	if (!args || !addr) {
+		send_packet(gip, NULL, 0);
+		return;
+	}
 	uint16_t A = strtoul(addr, NULL, 16);
 	unsigned length = strtoul(args, NULL, 16);
 	uint8_t csum = 0;
@@ -772,20 +719,17 @@ static void send_memory(struct gdb_interface_private *gip, char *args) {
 		return;
 	for (unsigned i = 0; i < length; i++) {
 		uint8_t b = gip->machine->read_byte(gip->machine, A++, 0);
-		snprintf(packet, sizeof(packet), "%02x", b);
+		snprintf((char *)packet, sizeof(packet), "%02x", b);
 		csum += packet[0];
 		csum += packet[1];
 		if (send(gip->sockfd, packet, 2, 0) < 0)
 			return;
 	}
-	snprintf(packet, sizeof(packet), "#%02x", csum);
+	snprintf((char *)packet, sizeof(packet), "#%02x", csum);
 	if (send(gip->sockfd, packet, 3, 0) < 0)
 		return;
 	// the ACK ("+") or NAK ("-") will be discarded by the next read_packet
 	LOG_MOD_DEBUG_GDB(LOG_GDB_PACKET, "gdb", "packet sent (binary): %u bytes\n", length);
-	return;
-error:
-	send_packet(gip, NULL, 0);
 }
 
 static void set_memory(struct gdb_interface_private *gip, char *args) {
@@ -815,77 +759,170 @@ error:
 }
 
 static void send_register(struct gdb_interface_private *gip, char *args) {
-	unsigned regnum = strtoul(args, NULL, 16);
-	unsigned value = 0;
-	int size = 0;
-	switch (regnum) {
-	case 0: value = gip->cpu->reg_cc; size = 1; break;
-	case 1: value = MC6809_REG_A(gip->cpu); size = 1; break;
-	case 2: value = MC6809_REG_B(gip->cpu); size = 1; break;
-	case 3: value = gip->cpu->reg_dp; size = 1; break;
-	case 4: value = gip->cpu->reg_x; size = 2; break;
-	case 5: value = gip->cpu->reg_y; size = 2; break;
-	case 6: value = gip->cpu->reg_u; size = 2; break;
-	case 7: value = gip->cpu->reg_s; size = 2; break;
-	case 8: value = gip->cpu->reg_pc; size = 2; break;
-	case 9: size = -1; break;
-	case 10: size = -1; break;
-	case 11: size = -1; break;
-	case 12: size = -2; break;
-	default: break;
+	unsigned regno = strtoul(args, NULL, 16);
+	int n = get_register_hex(gip, regno, sizeof(packet), (char *)packet);
+	if (n <= 0) {
+		send_packet_string(gip, "E00");
+	} else {
+		send_packet_string(gip, (char *)packet);
 	}
-	if (gip->is_6309) {
-		struct HD6309 *hcpu = (struct HD6309 *)gip->cpu;
-		switch (regnum) {
-		case 9: value = hcpu->reg_md; size = 1; break;
-		case 10: value = HD6309_REG_E(hcpu); size = 1; break;
-		case 11: value = HD6309_REG_F(hcpu); size = 1; break;
-		case 12: value = hcpu->reg_v; size = 2; break;
-		default: break;
-		}
-	}
-	switch (size) {
-	case -2: sprintf(packet, "xxxx"); break;
-	case -1: sprintf(packet, "xx"); break;
-	case 2: sprintf(packet, "%04x", value); break;
-	case 1: sprintf(packet, "%02x", value); break;
-	default: sprintf(packet, "E00"); break;
-	}
-	send_packet_string(gip, packet);
 }
 
 static void set_register(struct gdb_interface_private *gip, char *args) {
-	char *regnum_str = strsep(&args, "=");
-	if (!regnum_str || !args)
+	char *regno_str = strsep(&args, "=");
+	if (!regno_str || !args)
 		goto error;
-	unsigned regnum = strtoul(regnum_str, NULL, 16);
-	unsigned value = strtoul(args, NULL, 16);
-	struct HD6309 *hcpu = (struct HD6309 *)gip->cpu;
-	if (regnum > 12)
+	unsigned regno = strtoul(regno_str, NULL, 16);
+	if (regno >= gip->machine->debug.target->nregs)
 		goto error;
-	if (regnum > 8 && !gip->is_6309)
+	size_t asize = strlen(args);
+	if (set_register_hex(gip, regno, asize, args) < 0)
 		goto error;
-	switch (regnum) {
-	case 0: gip->cpu->reg_cc = value; break;
-	case 1: MC6809_REG_A(gip->cpu) = value; break;
-	case 2: MC6809_REG_B(gip->cpu) = value; break;
-	case 3: gip->cpu->reg_dp = value; break;
-	case 4: gip->cpu->reg_x = value; break;
-	case 5: gip->cpu->reg_y = value; break;
-	case 6: gip->cpu->reg_u = value; break;
-	case 7: gip->cpu->reg_s = value; break;
-	case 8: gip->cpu->reg_pc = value; break;
-	case 9: hcpu->reg_md = value; break;
-	case 10: HD6309_REG_E(hcpu) = value; break;
-	case 11: HD6309_REG_F(hcpu) = value; break;
-	case 12: hcpu->reg_v = value; break;
-	default: break;
+	send_packet_string(gip, "OK");
+	return;
+error:
+	send_packet_string(gip, "E00");
+}
+
+// General query handler ('q' packets)
+
+static void general_query(struct gdb_interface_private *gip, char *args) {
+	if (0 == strncmp(args, "Rcmd", 4)) {
+		// This query uses comma instead of colon as separator.
+		// Copying args to argptr works around the GCC -fanalyzer false
+		// positive -Wanalyzer-deref-before-check.
+		char *argptr = args;
+		strsep(&argptr, ",");
+		if (!argptr || qRcmd(gip, argptr)) {
+			send_packet_string(gip, "E00");
+		}
+		return;
+	}
+	char *query = strsep(&args, ":");
+	if (0 == strncmp(query, "Supported", 9) && (query[9] == 0 || query[9] == ':')) {
+		LOG_MOD_DEBUG_GDB(LOG_GDB_QUERY, "gdb", "query: Supported\n");
+		send_supported(gip, args);
+	} else if (0 == strcmp(query, "Attached")) {
+		LOG_MOD_DEBUG_GDB(LOG_GDB_QUERY, "gdb", "query: Attached\n");
+		send_packet_string(gip, "1");
+	} else if (0 == strcmp(query, "Xfer")) {
+		if (0 == strncmp(args, "features:read:target.xml:", 25)) {
+			args += 25;
+			const char *data = gip->machine->debug.target_xml;
+			size_t data_size = sdslen(gip->machine->debug.target_xml);
+			size_t offset = strtol(args, &args, 16);
+			if (*args == ',')
+				++args;
+			size_t length = strtol(args, &args, 16);
+			qXfer(gip, data, data_size, offset, length);
+			return;
+		} else {
+			LOG_MOD_DEBUG_GDB(LOG_GDB_QUERY, "gdb", "query: unknown qXfer: %s\n", args);
+			send_packet(gip, NULL, 0);
+		}
+	} else {
+		LOG_MOD_DEBUG_GDB(LOG_GDB_QUERY, "gdb", "query: unknown query\n");
+		send_packet(gip, NULL, 0);
+	}
+}
+
+// General set handler ('Q' packets)
+
+static void general_set(struct gdb_interface_private *gip, char *args) {
+	char *set = strsep(&args, ":");
+	if (0 == strcmp(set, "StartNoAckMode")) {
+		gip->no_ack_mode = 1;
+		send_packet_string(gip, "OK");
+		return;
+	}
+	send_packet(gip, NULL, 0);
+	return;
+}
+
+// Add breakpoint ('Z' packet)
+
+static void add_breakpoint(struct gdb_interface_private *gip, char *args) {
+	char *type_str = strsep(&args, ",");
+	if (!type_str || !args)
+		goto error;
+	int type = *type_str - '0';
+	if (type < 0 || type > 4)
+		goto error;
+	char *addr_str = strsep(&args, ",");
+	if (!addr_str || !args)
+		goto error;
+	char *kind_str = strsep(&args, ";");
+	if (!kind_str)
+		goto error;
+	unsigned addr = strtoul(addr_str, NULL, 16);
+	if (type <= 1) {
+		machine_add_hbreak(gip->machine, addr);
+	} else {
+		unsigned nbytes = strtoul(kind_str, NULL, 16);
+		if (type == 2 || type == 4) {
+			machine_add_hwatch(gip->machine, 0, addr, addr+nbytes-1);
+		}
+		if (type == 3 || type == 4) {
+			machine_add_hwatch(gip->machine, 1, addr, addr+nbytes-1);
+		}
 	}
 	send_packet_string(gip, "OK");
 	return;
 error:
 	send_packet_string(gip, "E00");
 }
+
+// Remove breakpoint ('z' packet)
+
+static void remove_breakpoint(struct gdb_interface_private *gip, char *args) {
+	char *type_str = strsep(&args, ",");
+	if (!type_str || !args)
+		goto error;
+	int type = *type_str - '0';
+	if (type < 0 || type > 4)
+		goto error;
+	char *addr_str = strsep(&args, ",");
+	if (!addr_str || !args)
+		goto error;
+	char *kind_str = strsep(&args, ";");
+	if (!kind_str)
+		goto error;
+	unsigned addr = strtoul(addr_str, NULL, 16);
+	if (type <= 1) {
+		machine_remove_hbreak(gip->machine, addr);
+	} else {
+		unsigned nbytes = strtoul(kind_str, NULL, 16);
+		if (type == 2 || type == 4) {
+			machine_remove_hwatch(gip->machine, 0, addr, addr+nbytes-1);
+		}
+		if (type == 3 || type == 4) {
+			machine_remove_hwatch(gip->machine, 1, addr, addr+nbytes-1);
+		}
+	}
+	send_packet_string(gip, "OK");
+	return;
+error:
+	send_packet_string(gip, "E00");
+}
+
+// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+// General query response handlers
+
+// qSupported
+
+static void send_supported(struct gdb_interface_private *gip, char *args) {
+	(void)args;  // args ignored at the moment
+	snprintf((char *)packet, sizeof(packet), "PacketSize=%zx;QStartNoAckMode+;qXfer:features:read+", sizeof(packet)-1);
+	send_packet_string(gip, (char *)packet);
+}
+
+// Response handler for 'qRcmd' (execute command).
+//
+// We support the following commands:
+//
+// monitor cycles       - report number of elapsed cycles
+// monitor trace n      - turn trace mode on (non-zero) or off (zero)
 
 static int qRcmd(struct gdb_interface_private *gip, char *args) {
 	if (!*args) {
@@ -919,7 +956,7 @@ static int qRcmd(struct gdb_interface_private *gip, char *args) {
 	char reply[255];
 	*reply = '\0';
 	if (0 == strcmp(cmd, "cycles")) {
-		sprintf(reply, "%u cycles %s\n", (uint32_t) event_current_tick / 16, args);
+		sprintf(reply, "%zu cycles %s\n", (size_t) event_current_tick, args);
 	} else if (0 == strcmp(cmd, "trace")) {
 		logging.trace_cpu = atoi(args);
 	} else {
@@ -933,125 +970,86 @@ static int qRcmd(struct gdb_interface_private *gip, char *args) {
 	return 0;
 }
 
-static void general_query(struct gdb_interface_private *gip, char *args) {
-	if (0 == strncmp(args, "Rcmd", 4)) {
-		// This query uses comma instead of colon as separator.
-		// Copying args to argptr works around the GCC -fanalyzer false
-		// positive -Wanalyzer-deref-before-check.
-		char *argptr = args;
-		strsep(&argptr, ",");
-		if (!argptr || qRcmd(gip, argptr)) {
-			send_packet_string(gip, "E00");
-		}
-		return;
-	}
-	char *query = strsep(&args, ":");
-	if (0 == strncmp(query, "xroar.", 6)) {
-		query += 6;
-#ifdef WANT_MACHINE_ARCH_DRAGON
-		if (0 == strcmp(query, "sam") && gip->sam) {
-			LOG_MOD_DEBUG_GDB(LOG_GDB_QUERY, "gdb", "query: xroar.sam\n");
-			sprintf(packet, "%04x", gip->sam->get_register(gip->sam));
-			send_packet(gip, packet, 4);
-		}
-		return;
-#endif
-		LOG_MOD_DEBUG_GDB(LOG_GDB_QUERY, "gdb", "query: unknown xroar vendor query\n");
-	} else if (0 == strcmp(query, "Supported")) {
-		LOG_MOD_DEBUG_GDB(LOG_GDB_QUERY, "gdb", "query: Supported\n");
-		send_supported(gip, args);
-	} else if (0 == strcmp(query, "Attached")) {
-		LOG_MOD_DEBUG_GDB(LOG_GDB_QUERY, "gdb", "query: Attached\n");
-		send_packet_string(gip, "1");
-	} else {
-		LOG_MOD_DEBUG_GDB(LOG_GDB_QUERY, "gdb", "query: unknown query\n");
-		send_packet(gip, NULL, 0);
-	}
-}
+// Response handler for 'qXfer' (general query to read target special data bytes)
 
-static void general_set(struct gdb_interface_private *gip, char *args) {
-	char *set = strsep(&args, ":");
-	if (0 == strncmp(set, "xroar.", 6)) {
-		set += 6;
-#ifdef WANT_MACHINE_ARCH_DRAGON
-		if (0 == strcmp(set, "sam") && gip->sam) {
-			gip->sam->set_register(gip->sam, hex16(args));
-			send_packet_string(gip, "OK");
-			return;
-		}
-#endif
-	} else if (0 == strcmp(set, "StartNoAckMode")) {
-		gip->no_ack_mode = 1;
-		send_packet_string(gip, "OK");
-		return;
+static void qXfer(struct gdb_interface_private *gip,
+		  const char *src, size_t src_length,
+		  size_t offset, size_t length) {
+	if (offset >= src_length) {
+		offset = src_length;
+		length = 0;
+	} else if ((offset + length) > src_length) {
+		length = src_length - offset;
 	}
-	send_packet(gip, NULL, 0);
-	return;
-}
-
-static void add_breakpoint(struct gdb_interface_private *gip, char *args) {
-	char *type_str = strsep(&args, ",");
-	if (!type_str || !args)
-		goto error;
-	int type = *type_str - '0';
-	if (type < 0 || type > 4)
-		goto error;
-	char *addr_str = strsep(&args, ",");
-	if (!addr_str || !args)
-		goto error;
-	char *kind_str = strsep(&args, ";");
-	if (!kind_str)
-		goto error;
-	unsigned addr = strtoul(addr_str, NULL, 16);
-	if (type <= 1) {
-		bp_hbreak_add(gip->bp_session, addr);
+	if (length > (sizeof(packet) - 6)) {
+		length = sizeof(packet) - 6;
+	}
+	if ((offset + length) >= src_length) {
+		packet[0] = 'l';
 	} else {
-		unsigned nbytes = strtoul(kind_str, NULL, 16);
-		bp_wp_add(gip->bp_session, type, addr, nbytes);
+		packet[0] = 'm';
 	}
-	send_packet_string(gip, "OK");
-	return;
-error:
-	send_packet_string(gip, "E00");
-}
-
-static void remove_breakpoint(struct gdb_interface_private *gip, char *args) {
-	char *type_str = strsep(&args, ",");
-	if (!type_str || !args)
-		goto error;
-	int type = *type_str - '0';
-	if (type < 0 || type > 4)
-		goto error;
-	char *addr_str = strsep(&args, ",");
-	if (!addr_str || !args)
-		goto error;
-	char *kind_str = strsep(&args, ";");
-	if (!kind_str)
-		goto error;
-	unsigned addr = strtoul(addr_str, NULL, 16);
-	if (type <= 1) {
-		bp_hbreak_remove(gip->bp_session, addr);
-	} else {
-		unsigned nbytes = strtoul(kind_str, NULL, 16);
-		bp_wp_remove(gip->bp_session, type, addr, nbytes);
-	}
-	send_packet_string(gip, "OK");
-	return;
-error:
-	send_packet_string(gip, "E00");
+	memcpy(packet + 1, src + offset, length);
+	send_packet(gip, packet, length + 1);
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-// qSupported
-
-static void send_supported(struct gdb_interface_private *gip, char *args) {
-	(void)args;  // args ignored at the moment
-	snprintf(packet, sizeof(packet), "PacketSize=%zx", sizeof(packet)-1);
-	send_packet_string(gip, packet);
+// Convert hex representation of a register to binary in-place and, if valid,
+// set the appropriate register.  Returns 0 if invalid hex, -1 if not enough
+// hex digits or invalid register.
+static int set_register_hex(struct gdb_interface_private *gip, int regno,
+			    size_t ssize, char *src) {
+	if (regno < 0 || (unsigned)regno >= gip->machine->debug.target->nregs)
+		return -1;
+	unsigned rsize = gip->machine->debug.target->reg_size[regno];
+	assert(rsize > 0);
+	unsigned hsize = rsize * 2;
+	if (hsize > ssize)
+		return -1;
+	uint8_t *rsrc = (uint8_t *)src;
+	for (unsigned i = 0; i < rsize; ++i) {
+		int v = hex8(src);
+		if (v < 0)
+			return 0;
+		src += 2;
+		rsrc[i] = v;
+	}
+	int n = debug_set_register_composite(gip->machine->debug.target, regno, rsize, rsrc);
+	assert((unsigned)n == rsize);
+	return hsize;
 }
 
-// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+// Get requested register and convert it to a hex representation.  Returns -1
+// if not enough space for hex digits or invalid register.  Populates with "xx"
+// if there is a problem fetching the register.
+static int get_register_hex(struct gdb_interface_private *gip, int regno,
+			    size_t dsize, char *dest) {
+	if (regno < 0 || (unsigned)regno >= gip->machine->debug.target->nregs)
+		return -1;
+	unsigned rsize = gip->machine->debug.target->reg_size[regno];
+	assert(rsize > 0);
+	unsigned hsize = rsize * 2;
+	if ((hsize + 1) > dsize)
+		return -1;
+	// Fetch binary representation to end of area we will write into.
+	uint8_t *rdest = (uint8_t *)dest + hsize + 1 - rsize;
+	int n = debug_get_register_composite(gip->machine->debug.target, regno, rsize, rdest);
+	if (n < 0 || (unsigned)n != rsize) {
+		for (unsigned i = 0; i < hsize; ++i) {
+			rdest[i] = 'x';
+		}
+		return hsize;
+	}
+	for (unsigned i = 0; i < rsize; ++i) {
+		int n = snprintf(dest, dsize, "%02x", rdest[i]);
+		if (n != 2)
+			return -1;
+		dest += n;
+		dsize -= n;
+	}
+	return hsize;
+}
 
 static int hexdigit(char c) {
 	if (c >= '0' && c <= '9')
@@ -1069,12 +1067,4 @@ static int hex8(char *s) {
 	if (n0 < 0 || n1 < 0)
 		return -1;
 	return (n1 << 4) | n0;
-}
-
-static int hex16(char *s) {
-	int b1 = hex8(s);
-	int b0 = hex8(s+2);
-	if (b0 < 0 || b1 < 0)
-		return -1;
-	return (b1 << 8) | b0;
 }

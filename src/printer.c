@@ -2,7 +2,7 @@
  *
  *  \brief Printing to file or pipe
  *
- *  \copyright Copyright 2011-2025 Ciaran Anscomb
+ *  \copyright Copyright 2011-2026 Ciaran Anscomb
  *
  *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
@@ -50,8 +50,8 @@ struct printer_interface_private {
 
 	FILE *stream;
 	struct event ack_clear_event;
-	_Bool strobe_state;
-	_Bool busy;
+	bool strobe_state;
+	bool busy;
 
 	int chars_printed;
 	struct event update_chars_printed_event;
@@ -97,6 +97,7 @@ void printer_interface_free(struct printer_interface *pi) {
 	if (pip->pipe)
 		sdsfree(pip->pipe);
 	event_dequeue(&pip->ack_clear_event);
+	event_dequeue(&pip->update_chars_printed_event);
 	free(pip);
 }
 
@@ -188,7 +189,7 @@ void printer_flush(struct printer_interface *pi) {
 
 // Called when the PIA bus containing STROBE is changed
 
-void printer_strobe(struct printer_interface *pi, _Bool strobe, int data) {
+void printer_strobe(struct printer_interface *pi, bool strobe, int data) {
 	struct printer_interface_private *pip = (struct printer_interface_private *)pi;
 	// Ignore if this is not a transition to high
 	if (strobe == pip->strobe_state) return;
@@ -211,7 +212,7 @@ void printer_strobe(struct printer_interface *pi, _Bool strobe, int data) {
 	event_queue_dt(&pip->ack_clear_event, EVENT_US(7));
 }
 
-_Bool printer_busy(struct printer_interface *pi) {
+bool printer_busy(struct printer_interface *pi) {
 	struct printer_interface_private *pip = (struct printer_interface_private *)pi;
 	return pip->busy;
 }

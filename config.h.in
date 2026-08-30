@@ -105,6 +105,9 @@
 /* Have SDL2_image */
 #undef HAVE_SDL2_IMAGE
 
+/* Have SDL3 */
+#undef HAVE_SDL3
+
 /* Use libsndfile */
 #undef HAVE_SNDFILE
 
@@ -140,6 +143,9 @@
 
 /* Define to 1 if you have the <unistd.h> header file. */
 #undef HAVE_UNISTD_H
+
+/* Define to 1 if the system has the `nonstring' variable attribute */
+#undef HAVE_VAR_ATTRIBUTE_NONSTRING
 
 /* Define to 1 if the system has the `packed' variable attribute */
 #undef HAVE_VAR_ATTRIBUTE_PACKED
