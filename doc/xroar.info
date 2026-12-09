@@ -1,6 +1,6 @@
 This is xroar.info, produced by makeinfo version 7.1.1 from xroar.texi.
 
-This manual is for XRoar (version 1.12.1), a Dragon and Tandy 8-bit
+This manual is for XRoar (version 1.13.1), a Dragon and Tandy 8-bit
 computer emulator.
 
    Copyright © 2026 Ciaran Anscomb.
@@ -15,7 +15,7 @@ File: xroar.info,  Node: Top,  Next: Introduction,  Up: (dir)
 About this manual
 *****************
 
-This manual is for XRoar (version 1.12.1), a Dragon and Tandy 8-bit
+This manual is for XRoar (version 1.13.1), a Dragon and Tandy 8-bit
 computer emulator.
 
    XRoar is free software; you can redistribute it and/or modify it
@@ -156,6 +156,10 @@ Files
 * Binary files::
 * Firmware ROM images::
 
+Firmware ROM images
+
+* BSDOS::
+
 
 File: xroar.info,  Node: Introduction,  Next: Getting started,  Prev: Top,  Up: Top
 
@@ -202,16 +206,17 @@ File: xroar.info,  Node: Recent changes,  Up: Introduction
 1.1 Recent changes
 ==================
 
-Changes in version 1.12 include:
+Changes in version 1.13 include:
 
-   • Monochrome display support, contributed by Erik Gavriluk.  Select
-     from the TV Controls dialog, or with the ‘-vo-monochrome’ option.
-   • XRoar will report CPU architecture and a list of registers to GDB
-     as a _Target Description_.  With the ‘-gdb-pseudo-regs’ option, it
-     will include extra state for the PIAs, SAM, SAMx8 or GIME for
-     inspection or manipulation by GDB. The 6803 CPU in the MC-10 is now
-     also supported.
-   • SDL 3 is supported.
+   • RAM dumps now include memory in expansions (e.g.  SAMx8 or
+     iMMUnity).  This does not yet include cartridge-based expansions.
+
+   • The upper bits of MMU registers in a CoCo 3 with more than 512K of
+     RAM are no longer readable by default, but can be configured so
+     with ‘-machine-opt readable-dat’.
+
+   • New IDE cartridge profile ‘ide-dragon’ configured to use a built-in
+     bootstrap ROM. Ideal for BOOTing into Fuzix.  *Note BSDOS::.
 
    Previous changes in 1.x include:
 
@@ -221,16 +226,20 @@ ejected (or quitting XRoar).  You can get the old file-preserving
 default behaviour back with ‘-no-disk-write-back’.
 
    The SAMx8 (https://www.6809.org.uk/dragon/samx8/) is supported by
-specifying a Dragon 64 with ‘-machine-opt sam=samx8’.
+specifying a Dragon 64 with ‘-machine-opt sam=samx8’, or by using the
+built-in ‘dragonx8’ machine profile.
 
    Traps can trigger actions when certain user-specified conditions are
-met.  *Note Debugging options::.
+met, including printing one or more lines of trace from the instruction
+that matched.
+
+   When used with GDB, XRoar will report CPU architecture and a list of
+registers as a _Target Description_.  The ‘-gdb-pseudo-regs’ option will
+include extra state for some of the support ICs too.  *Note Debugging
+options::.
 
    Gamepad mapping files can provide more consistent button layouts.
 *Note Gamepad mapping::.
-
-   RAM organisation selection with ‘-ram-org’, and initialisation
-pattern selection with ‘-ram-init’.
 
    MCX128 cartridge support for MC-10.
 
@@ -473,8 +482,8 @@ process should be very familiar.  The following process compiles XRoar
 and installs it into ‘/usr/local’, like most other software built this
 way:
 
-     $ gzip -dc xroar-1.12.1.tar.gz | tar xvf -
-     $ cd xroar-1.12.1
+     $ gzip -dc xroar-1.13.1.tar.gz | tar xvf -
+     $ cd xroar-1.13.1
      $ ./configure
      $ make
      $ sudo make install
@@ -679,31 +688,27 @@ last option to try and run it:
    XRoar will decide how to treat the file you select based on its
 extension:
 
-.cas, .c10, .wav, .k7 
-
+.cas, .c10, .wav, .k7
      Cassette image.  XRoar will attach the image as the input cassette
      and try and look for the first file on the tape.  Depending on its
      type, it will automatically type ‘CLOADM’ (machine code) or ‘CLOAD’
      followed by ‘RUN’ (BASIC). Some programs with special load
      instructions are recognised automatically.
 
-.bas, .asc 
-
+.bas, .asc
      ASCII BASIC program.  The Dragon (and Tandy Colour Computer) ROM
      has the ability to save and load BASIC in an untokenised form.  It
      still requires saving as a series of short blocks though, so if you
      load one of these, XRoar will automatically simulate this format to
      load with ‘CLOAD’.
 
-.rom, .ccc 
-
+.rom, .ccc
      Cartridge image.  XRoar will create and insert a ROM cartridge with
      this file as its ROM data.  Some cartridges aren't simple ROM
      images; XRoar can automatically recognise some of these and decide
      whether a Games Master Cartridge should be used, for example.
 
-.vdk, .dsk, .jvc, .os9, .dmk 
-
+.vdk, .dsk, .jvc, .os9, .dmk
      Floppy disk image.  XRoar will insert the floppy and type ‘BOOT’
      (or ‘DOS’ under RS-DOS). If the result is ‘?BT ERROR’ (DragonDOS)
      or a clear screen (RS-DOS) and nothing else happening, that just
@@ -711,8 +716,7 @@ extension:
      instructions for the software in question, which vary too much for
      XRoar to have built-in rules for.
 
-.bin 
-
+.bin
      A DragonDOS or RS-DOS binary file.  XRoar will determine which type
      it is from the header and load it into RAM, then tell the CPU to
      jump to its start (EXEC) address.
@@ -757,17 +761,14 @@ more convenient.
    In the input tab, you can also see some tick boxes for setting
 emulator options:
 
-Fast loading 
-
+Fast loading
      XRoar intercepts ROM calls to speed loading.
 
-CAS padding 
-
+CAS padding
      XRoar automatically inserts extra leader if a CAS file doesn't seem
      to have enough.  This is common with early tape conversions.
 
-Rewrite 
-
+Rewrite
      XRoar intercepts ROM calls to rewrite any data read from the input
      tape to the output tape in a sanitised format, with consistent
      leaders, gaps, and byte-aligned data.  Useful for creating CAS
@@ -796,14 +797,12 @@ selected drive, track, and head are also displayed.
 
    There are tick boxes per inserted disk to control emulator behaviour:
 
-Write enable 
-
+Write enable
      Basically the "write protect label" (or tab) on a floppy disk.
      Unticking this prevents the emulated system from writing to the
      disk.
 
-Write back 
-
+Write back
      Unticking this box means that whatever changes are made to the
      in-RAM copy will not be written back to the floppy image file.
 
@@ -866,29 +865,24 @@ XRoar has a selection of composite renderers built in that trade off CPU
 time for accuracy in different ways to reproduce the artefacts of
 composite video.
 
-None 
-
+None
      Disable all composite video effects.  Output will be simple
      colours, the same as picking the "S-Video" TV input.
 
-Simple (2-bit LUT) 
-
+Simple (2-bit LUT)
      Gives a very coarse 4-colour rendition of NTSC artefact colours
      between black & white pixels only.
 
-5-bit LUT 
-
+5-bit LUT
      A better set of NTSC artefact colours using a 5-bit LUT, but still
      only between black & white pixels.
 
-Partial NTSC 
-
+Partial NTSC
      Performs a composite video encode/decode chain with filtering,
      taking lots of shortcuts.  Pretty decent NTSC output, but doesn't
      handle PAL.
 
-Simulated 
-
+Simulated
      Performs a more complete composite video encode/decode chain with
      filtering.  This is the only renderer that will accurately
      reproduce PAL colour effects.  It is also the most CPU-hungry.
@@ -907,41 +901,35 @@ controls dialog.  The dialog is divided into three sections.  The first,
 Audio, only contains a gain control.  The Video section has the
 following controls:
 
-Brightness 
-
+Brightness
      Or black level.  0-100, where 0 pulls everything to black, and 100
      drives everything up to white, effectively adjusting the _contrast_
      of the picture.
 
-Contrast 
-
+Contrast
      Or gain.  0-100, with 50 meaning no gain.  Scales the RGB output,
      affecting the overall _brightness_.  See Charles Poynton on
      Brightness & Contrast
      (https://poynton.ca/notes/brightness_and_contrast/) for more on the
      labelling issue.
 
-Colour 
-
+Colour
      Adjusts the saturation of colour without affecting the luminance.
      0-100, where 0 yields a greyscale image.
 
-Hue 
-
+Hue
      Adjusts the phase of a composite colour signal.  -179-180, with the
      centre value of 0 being normal.  A common control on NTSC displays.
      Not strictly necessary in an emulator, but it's fun to spin it and
      watch the pretty colours.
 
-Picture Area 
-
+Picture Area
      The picture area is the portion of the output signal that is
      rendered into the window, and this control lets you show more or
      less border around the active area (picking from four different
      crop regions).
 
-60Hz Scaling 
-
+60Hz Scaling
      When this is enabled, 60Hz output (NTSC, PAL-M) will be scaled
      vertically, to better represent the picture shape that would be
      seen on 60Hz CRTs.  This scaling occurs because in a 60Hz TV
@@ -952,30 +940,25 @@ Picture Area
 advanced control over the rendering when a composite signal is being
 simulated.
 
-Renderer 
-
+Renderer
      Another place to pick the composite renderer, described above.
 
-F_{S} 
-
+F_{S}
      The video sample rate when using the "Simulated" renderer.  The
      options here reflect the different crystals used as SAM oscillators
      in Dragons and CoCos.
 
-F_{SC} 
-
+F_{SC}
      The frequency of the colour subcarrier, either 4.43MHz (PAL-I) or
      3.58MHz (NTSC, PAL-M). Together with F_{S}, this affects how the
      "Simulated" renderer tracks colour modulation and demodulation.
 
-System 
-
+System
      The TV colour system in use, one of ‘PAL-I’ (e.g.  UK), ‘PAL-M’
      (e.g.  Brazil) or ‘NTSC’ (e.g.  USA or Canada).  Setting only used
      by the "Simulated" renderer.
 
-Colour Killer 
-
+Colour Killer
      Television sets vary in how they react to a composite video signal
      that lacks a colourburst.  The recommended approach is to disable
      colour processing and show a greyscale picture (to be
@@ -1216,7 +1199,8 @@ always uses the RGB output from the GIME.
 
    If you specify 1024K or 2048K RAM, this enables an optional DAT board
 function that extends the range of the MMU registers by two bits.  For
-compatibility with early 2M board, these two bits are write-only.
+compatibility with early 2M boards, these two bits are write-only by
+default; specify ‘-machine-opt readable-dat’ to make them readable.
 
    Architecture ‘coco3’.  Built-in machine profiles: ‘coco3’ (NTSC),
 ‘coco3p’ (PAL).
@@ -1306,7 +1290,14 @@ tries to access it.
 others only access 256 bytes per sector, padding the other 256 bytes (or
 simply doubling them up).
 
-   Type ‘ide’.  Built-in cartridge profile ‘ide’.
+   Type ‘ide’.  Built-in cartridge profiles: ‘ide’, ‘ide-dragon’.
+
+   The ‘ide’ profile is for CoCos and will default to trying to use
+YADOS or HDBLBA.
+
+   The ‘ide-dragon’ profile specifies a simple built-in ROM compatible
+with Dragon BASIC that allows you to BOOT from the IDE disk.  *Note
+BSDOS::.
 
 
 File: xroar.info,  Node: NX32 and MOOH cartridges,  Next: Games Master Cartridge,  Prev: Glenside IDE controller,  Up: Cartridge types
@@ -2324,9 +2315,6 @@ File: xroar.info,  Node: Firmware ROM image options,  Next: User interface optio
 ‘-romlist           Define a ROM list.
 NAME=LIST’
 ‘-romlist-print’    Print defined ROM lists and exit.
-‘-crclist           Define a CRC list.
-NAME=LIST’
-‘-crclist-print’    Print defined CRC lists and exit.
 ‘-force-crc-match’  Force per-architecture CRC matching.
 
 
@@ -2491,6 +2479,7 @@ File: xroar.info,  Node: Debugging options,  Next: Other options,  Prev: Audio o
 ‘-gdb-pseudo-regs’  Report an extended set of pseudo-registers to
                     GDB, allowing inspection of SAM, PIA or GIME
                     state.
+‘-gdb-flags-as-struct’Describe CPU flags as a struct to GDB.
                     
 ‘-trace’            Start with trace mode on.  ‘<CTRL>+V’ toggles.
                     
@@ -2516,6 +2505,8 @@ N’
    ‘-trap-trace-n   Start trace mode at trap for N instructions.
 N’
    ‘-trap-no-trace’ Stop trace mode at trap.
+   ‘-trap-ratelimit’Enable rate limiting at trap (run normal speed).
+   ‘-trap-no-ratelimit’Disable rate limiting at trap (run fast).
                     
 ‘-timeout N’        Exit emulator after running for N seconds.
 ‘-timeout-motoroff  Exit emulator N seconds after cassette motor
@@ -2568,8 +2559,8 @@ access=A[-B]    Trigger on either read from or write to address
                 range.
 tape-motor-off  Trigger when tape motor switches off.
 
-   A trap will usually only trigger once.  To make one persistent,
-specify ‘-trap-range 1-’.
+   A trap will usually trigger each time the condition is met.  To
+constrain to a range of matches, specify ‘-trap-range M[-N]’.
 
    Some older options are now implemented in terms of traps:
 
@@ -2744,18 +2735,41 @@ is a colon-separated list of directories to search.
 
    A CRC32 value is calculated and reported for each ROM image loaded.
 XRoar uses these CRCs to determine whether certain breakpoints can be
-used (e.g.  for fast tape loading).  The lists of CRCs matched can be
-defined in a similar way to ROM lists using the ‘-crclist
-LIST=CRC[,CRC]...’ option.  Each CRC is a 8-digit hex number preceded by
-‘0x’, or the name of a nested list preceded by ‘@’.  Use this if you
-have a modified version of a BASIC ROM that maintains compatible entry
-points with an original.  View the current lists with ‘-crclist-print’.
+used (e.g.  for fast tape loading).
 
    Sometimes it may be useful to force CRC matching so that breakpoints
 apply (e.g.  you are modifying a ROM image and don't wish to have to add
 its CRC to the match list each time you modify it).  The
 ‘-force-crc-match’ option forces the CRCs to be as if an original ROM
 image were loaded.
+
+* Menu:
+
+* BSDOS::
+
+
+File: xroar.info,  Node: BSDOS,  Up: Firmware ROM images
+
+7.4.1 BSDOS
+-----------
+
+Bootstrap DOS for the Dragon.  Currently the only built-in ROM, for use
+with an IDE cartridge connected to a Dragon.  It is configured in the
+‘ide-dragon’ cartridge profile, but may be referred to manually as
+‘bsdos’.
+
+   When it starts, it will print the names of the primary and secondary
+IDE drives, if found.  ‘BOOT’ will boot off the primary, ‘BOOT 1’ will
+boot off the secondary.
+
+   The boot track is expected to start at LSN 1, just after the MBR.
+This is the same offset in bytes as it would appear in a DragonDOS
+image.  No other DragonDOS functionality is provided, so the boot track
+must contain all the code necessary to continue loading an OS.
+
+   BSDOS may be expanded in the future to support other devices, but for
+now it it really only provided as a way to start Fuzix from an IDE
+drive.
 
 
 File: xroar.info,  Node: Acknowledgements,  Next: Keyboard shortcuts,  Prev: Files,  Up: Top
@@ -2935,88 +2949,89 @@ Extension      Description
 
 Tag Table:
 Node: Top328
-Node: Introduction3143
-Node: Recent changes4594
-Node: Getting started6682
-Node: Prerequisites7018
-Node: Getting started under Linux/Unix8793
-Node: Getting started under Windows10819
-Ref: Getting started under Windows-Footnote-112627
-Node: Getting started under Mac OS X+12973
-Node: Building from source14640
-Node: The command line16997
-Node: Troubleshooting18434
-Node: User interface20312
-Node: Selecting a machine21775
-Node: Selecting a cartridge22346
-Node: Running programs23277
-Node: Cassette tape control26321
-Node: Drive control28119
-Node: Video options29609
-Node: TV input30065
-Node: Composite rendering30839
-Node: TV controls32011
-Node: Keyboard layout35065
-Node: Printer control36352
-Node: Emulated hardware37241
-Node: Machine architectures37825
-Node: Dragon 3238468
-Node: Dragon 6439113
-Node: Dragon Professional39927
-Node: Tandy Colour Computer 1/240613
-Node: Tandy MC-1041318
-Node: Matra & Hachette Alice41904
-Node: Tandy Deluxe Colour Computer42450
-Node: Tandy Colour Computer 343115
-Node: Cartridge types44268
-Node: DragonDOS44920
-Node: Delta45289
-Node: RS-DOS45615
-Node: Glenside IDE controller46065
-Node: NX32 and MOOH cartridges47062
-Node: Games Master Cartridge47764
-Node: Orchestra 90-CC sound cartridge48379
-Node: Multi-Pak Interface48916
-Node: MC-10 MCX128 memory expansion50063
-Node: Internal add-ons50454
-Node: SAMx8 512K memory expansion50791
-Node: iMMUnity memory expansion51652
-Node: Keyboard52373
-Node: Joysticks54272
-Node: Printers57279
-Node: Storage media58618
-Node: Cassettes59142
-Node: Tape image file formats59731
-Node: Input and Output tapes60965
-Node: Remote motor control61697
-Node: Floppy disks62297
-Node: Hard disks63361
-Node: Configuring XRoar64878
-Node: Startup options69198
-Node: Machine options69914
-Node: Cartridge options74110
-Node: Becker port options76842
-Node: Cassette options78038
-Node: Floppy disk options80678
-Node: Hard disk options82126
-Node: Keyboard options82371
-Node: Joystick options84456
-Node: Gamepad mapping87270
-Node: Printer options89275
-Node: File options89537
-Node: Firmware ROM image options90587
-Node: User interface options91160
-Node: Audio options96621
-Node: Debugging options98971
-Node: Other options103816
-Node: Files104436
-Node: Snapshots105277
-Node: Screenshots106060
-Node: Binary files106294
-Node: Firmware ROM images106959
-Node: Acknowledgements110853
-Node: Keyboard shortcuts113109
-Node: File formats115270
+Node: Introduction3175
+Node: Recent changes4626
+Node: Getting started6929
+Node: Prerequisites7265
+Node: Getting started under Linux/Unix9040
+Node: Getting started under Windows11066
+Ref: Getting started under Windows-Footnote-112874
+Node: Getting started under Mac OS X+13220
+Node: Building from source14887
+Node: The command line17244
+Node: Troubleshooting18681
+Node: User interface20559
+Node: Selecting a machine22022
+Node: Selecting a cartridge22593
+Node: Running programs23524
+Node: Cassette tape control26558
+Node: Drive control28350
+Node: Video options29836
+Node: TV input30292
+Node: Composite rendering31066
+Node: TV controls32228
+Node: Keyboard layout35260
+Node: Printer control36547
+Node: Emulated hardware37436
+Node: Machine architectures38020
+Node: Dragon 3238663
+Node: Dragon 6439308
+Node: Dragon Professional40122
+Node: Tandy Colour Computer 1/240808
+Node: Tandy MC-1041513
+Node: Matra & Hachette Alice42099
+Node: Tandy Deluxe Colour Computer42645
+Node: Tandy Colour Computer 343310
+Node: Cartridge types44538
+Node: DragonDOS45190
+Node: Delta45559
+Node: RS-DOS45885
+Node: Glenside IDE controller46335
+Node: NX32 and MOOH cartridges47595
+Node: Games Master Cartridge48297
+Node: Orchestra 90-CC sound cartridge48912
+Node: Multi-Pak Interface49449
+Node: MC-10 MCX128 memory expansion50596
+Node: Internal add-ons50987
+Node: SAMx8 512K memory expansion51324
+Node: iMMUnity memory expansion52185
+Node: Keyboard52906
+Node: Joysticks54805
+Node: Printers57812
+Node: Storage media59151
+Node: Cassettes59675
+Node: Tape image file formats60264
+Node: Input and Output tapes61498
+Node: Remote motor control62230
+Node: Floppy disks62830
+Node: Hard disks63894
+Node: Configuring XRoar65411
+Node: Startup options69731
+Node: Machine options70447
+Node: Cartridge options74643
+Node: Becker port options77375
+Node: Cassette options78571
+Node: Floppy disk options81211
+Node: Hard disk options82659
+Node: Keyboard options82904
+Node: Joystick options84989
+Node: Gamepad mapping87803
+Node: Printer options89808
+Node: File options90070
+Node: Firmware ROM image options91120
+Node: User interface options91581
+Node: Audio options97042
+Node: Debugging options99392
+Node: Other options104480
+Node: Files105100
+Node: Snapshots105941
+Node: Screenshots106724
+Node: Binary files106958
+Node: Firmware ROM images107623
+Node: BSDOS111144
+Node: Acknowledgements112052
+Node: Keyboard shortcuts114308
+Node: File formats116469
 
 End Tag Table
 

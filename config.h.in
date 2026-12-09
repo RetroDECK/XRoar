@@ -108,6 +108,9 @@
 /* Have SDL3 */
 #undef HAVE_SDL3
 
+/* Define to 1 if you have the <signal.h> header file. */
+#undef HAVE_SIGNAL_H
+
 /* Use libsndfile */
 #undef HAVE_SNDFILE
 

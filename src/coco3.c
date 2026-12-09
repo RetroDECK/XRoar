@@ -1,22 +1,15 @@
-/** \file
+/* Tandy Colour Computer 3 machine.
  *
- *  \brief Tandy Colour Computer 3 machine.
+ * Copyright 2003-2026 Ciaran Anscomb
  *
- *  \copyright Copyright 2003-2026 Ciaran Anscomb
+ * This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
- *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
+ * XRoar is free software; you can redistribute it and/or modify it under the
+ * terms of the GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later
+ * version.
  *
- *  XRoar is free software; you can redistribute it and/or modify it under the
- *  terms of the GNU General Public License as published by the Free Software
- *  Foundation, either version 3 of the License, or (at your option) any later
- *  version.
- *
- *  See COPYING.GPL for redistribution conditions.
- *
- *  \endlicenseblock
- *
- *  Tandy CoCo 3 support is decent enough, but still has some noticeable issues
- *  with respect to the timer.
+ * See COPYING.GPL for redistribution conditions.
  */
 
 #include "top-config.h"
@@ -37,8 +30,6 @@
 #include "ao.h"
 #include "breakpoint.h"
 #include "cart.h"
-#include "crc32.h"
-#include "crclist.h"
 #include "gdb.h"
 #include "joystick.h"
 #include "keyboard.h"
@@ -184,10 +175,6 @@ struct coco3 {
 
 	// UI message receipt
 	int msgr_client_id;
-
-	// Useful configuration side-effect tracking
-	bool has_secb;
-	uint32_t crc_secb;
 };
 
 #define COCO3_SER_RAM           (2)
@@ -219,6 +206,15 @@ static const struct ser_struct_data coco3_ser_struct_data = {
 	.num_elems = ARRAY_N_ELEMENTS(ser_struct_coco3),
 	.read_elem = coco3_read_elem,
 	.write_elem = coco3_write_elem,
+};
+
+static struct xconfig_option const coco3_options[] = {
+	{ XCO_SET_BOOL("readable-dat", struct coco3, dat.readable) },
+};
+
+static const struct xconfig_set coco3_option_set = {
+	ARRAY_N_ELEMENTS(coco3_options),
+	coco3_options
 };
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -407,6 +403,8 @@ static struct part *coco3_allocate(void) {
 
 	m->keyboard.type = dkbd_layout_coco3;
 
+	mcc3->dat.readable = 0;
+
 	return p;
 }
 
@@ -464,6 +462,8 @@ static void coco3_initialise(struct part *p, void *options) {
 
         coco3_config_complete(mc);
         m->config = mc;
+
+	xconfig_parse_list_struct(&coco3_option_set, mc->opts, mcc3);
 
 	// GIME
 	part_add_component(&m->part, part_create((mc->vdg_type == VDG_GIME_1986) ? "TCC1014-1986" : "TCC1014-1987", NULL), "GIME");
@@ -545,8 +545,6 @@ static bool coco3_finish(struct part *p) {
 
 	// Report and check CRC (Super Extended Colour BASIC)
 	rombank_report(mcc3->ROM0, "coco3", "Super Extended Colour BASIC");
-	mcc3->crc_secb = 0xb4c88d6c;  // Super Extended Colour BASIC (NTSC)
-	mcc3->has_secb = rombank_verify_crc(mcc3->ROM0, "Super Extended Colour BASIC", -1, "@coco3", xroar.cfg.force_crc_match, &mcc3->crc_secb);
 
 	// RAM configuration
 	ram_report(mcc3->RAM, "coco3", "motherboard RAM");
@@ -699,8 +697,6 @@ static bool coco3_finish(struct part *p) {
 	// XXX until we serialise sound information
 	update_sound_mux_source(mcc3);
 	sound_set_mux_enabled(mcc3->snd, PIA_VALUE_CB2(mcc3->PIA1));
-
-	mcc3->dat.readable = 1;
 
 	tcc1014_notify_mode(mcc3->GIME);
 
@@ -1306,11 +1302,7 @@ static void coco3_op_rts(struct machine *m) {
 static void coco3_dump_ram(struct machine *m, FILE *fd) {
 	struct coco3 *mcc3 = (struct coco3 *)m;
 	struct ram *ram = mcc3->RAM;
-	for (unsigned bank = 0; bank < ram->nbanks; bank++) {
-		if (ram->d && ram->d[bank]) {
-			fwrite(ram->d[bank], ram->bank_nelems, 1, fd);
-		}
-	}
+	ram_dump(ram, fd);
 }
 
 static int32_t coco3_get_symbol(struct machine *m, const char *label) {

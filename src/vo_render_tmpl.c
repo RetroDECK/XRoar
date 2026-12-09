@@ -1,23 +1,20 @@
-/** \file
+/* Video renderer generic operations.
  *
- *  \brief Video renderer generic operations.
+ * Copyright 2003-2023 Ciaran Anscomb
  *
- *  \copyright Copyright 2003-2023 Ciaran Anscomb
+ * This file is part of XRoar, a Dragon/Tandy CoCo emulator.
  *
- *  \licenseblock This file is part of XRoar, a Dragon/Tandy CoCo emulator.
+ * XRoar is free software; you can redistribute it and/or modify it under the
+ * terms of the GNU General Public License as published by the Free Software
+ * Foundation, either version 3 of the License, or (at your option) any later
+ * version.
  *
- *  XRoar is free software; you can redistribute it and/or modify it under the
- *  terms of the GNU General Public License as published by the Free Software
- *  Foundation, either version 3 of the License, or (at your option) any later
- *  version.
- *
- *  See COPYING.GPL for redistribution conditions.
- *
- *  \endlicenseblock
- *
- *  This file contains templates of generic scanline rendering routines.  It is
- *  included into vo_render.c multiple times to define a set of renderers
- *  handling pixels of different types.
+ * See COPYING.GPL for redistribution conditions.
+ */
+
+/* This file contains templates of generic scanline rendering routines.  It is
+ * included into vo_render.c multiple times to define a set of renderers
+ * handling pixels of different types.
  */
 
 // Before including this file, define:
@@ -80,6 +77,7 @@ static void TNAME(render_cmp_2bit)(void *sptr, unsigned burstn,
 static void TNAME(render_cmp_5bit)(void *sptr, unsigned burstn,
 				   unsigned npixels, uint8_t const *data);
 static void TNAME(next_line)(struct vo_render *vr, unsigned npixels);
+static void TNAME(finish_frame)(struct vo_render *vr);
 static void TNAME(line_to_rgb)(struct vo_render *vr, int lno, uint8_t *dest);
 
 // Create an instance of the renderer for this basic type using the specified
@@ -98,6 +96,7 @@ struct vo_render *TNAME(renderer_new)(TNAME(map_rgb_func) map_rgb, TNAME(unmap_r
 	vr->render_cmp_2bit = TNAME(render_cmp_2bit);
 	vr->render_cmp_5bit = TNAME(render_cmp_5bit);
 	vr->next_line = TNAME(next_line);
+	vr->finish_frame = TNAME(finish_frame);
 	vr->line_to_rgb = TNAME(line_to_rgb);
 
 	return vr;
@@ -216,14 +215,17 @@ static void TNAME(render_cmp_2bit)(void *sptr, unsigned burstn, unsigned npixels
 	unsigned p = (vr->cmp.phase == 0);
 	for (int i = vr->viewport.w >> 2; i; i--) {
 		VR_PTYPE p0, p1, p2, p3;
-		uint8_t c0 = *src;
-		uint8_t c2 = *(src + 2);
-		if (vr->cmp.is_black_or_white[c0] && vr->cmp.is_black_or_white[c2]) {
+		uint8_t c0 = src[0];
+		uint8_t c1 = src[1];
+		uint8_t c2 = src[2];
+		uint8_t c3 = src[3];
+		// Only do palette lookups when each pair of pixels is the
+		// same, and are flagged as is_black_or_white.
+		if (c0 == c1 && c2 == c3 &&
+		    vr->cmp.is_black_or_white[c0] && vr->cmp.is_black_or_white[c2]) {
 			unsigned aindex = (vr->cmp.is_black_or_white[c0] << 1) | (vr->cmp.is_black_or_white[c2] & 1);
 			p0 = p1 = p2 = p3 = vrt->cmp.cc_2bit[p][aindex & 3];
 		} else {
-			uint8_t c1 = *(src+1);
-			uint8_t c3 = *(src+3);
 			p0 = vrt->cmp.palette[c0];
 			p1 = vrt->cmp.palette[c1];
 			p2 = vrt->cmp.palette[c2];
@@ -266,8 +268,9 @@ static void TNAME(render_cmp_5bit)(void *sptr, unsigned burstn, unsigned npixels
 	unsigned p = (vr->cmp.phase == 0);
 	unsigned ibwcount = 0;
 	unsigned aindex = 0;
-	uint8_t ibw0 = vr->cmp.is_black_or_white[*(src-6)];
-	uint8_t ibw1 = vr->cmp.is_black_or_white[*(src-2)];
+	// Prime the is-black-or-white tracking
+	uint8_t ibw0 = src[-6] == src[-5] ? vr->cmp.is_black_or_white[*(src-6)] : 0;
+	uint8_t ibw1 = src[-2] == src[-1] ? vr->cmp.is_black_or_white[*(src-2)] : 0;
 	if (ibw0 && ibw1) {
 		ibwcount = 7;
 		aindex = (ibw0 & 1) ? 14 : 0;
@@ -276,17 +279,20 @@ static void TNAME(render_cmp_5bit)(void *sptr, unsigned burstn, unsigned npixels
 	for (int i = vr->viewport.w >> 2; i; i--) {
 		VR_PTYPE p0, p1, p2, p3;
 
-		uint8_t ibw2 = vr->cmp.is_black_or_white[*(src+2)];
-		uint8_t ibw4 = vr->cmp.is_black_or_white[*(src+4)];
-		uint8_t ibw6 = vr->cmp.is_black_or_white[*(src+6)];
+		// Track is-black-or-white across 3 bits, LUT index across 5.
+		// And we do this for two pixels (one in each phase).  IBW only
+		// counts if a pair of pixels is identical.
+		uint8_t ibw2 = src[2] == src[3] ? vr->cmp.is_black_or_white[src[2]] : 0;
+		uint8_t ibw4 = src[4] == src[5] ? vr->cmp.is_black_or_white[src[4]] : 0;
+		uint8_t ibw6 = src[6] == src[7] ? vr->cmp.is_black_or_white[src[6]] : 0;
 
 		ibwcount = ((ibwcount << 1) | (ibw2 >> 1)) & 7;
 		aindex = ((aindex << 1) | (ibw4 & 1));
 		if (ibwcount == 7) {
 			p0 = p1 = vrt->cmp.cc_5bit[p][aindex & 31];
 		} else {
-			uint8_t c0 = *src;
-			uint8_t c1 = *(src+1);
+			uint8_t c0 = src[0];
+			uint8_t c1 = src[1];
 			p0 = vrt->cmp.palette[c0];
 			p1 = vrt->cmp.palette[c1];
 		}
@@ -296,8 +302,8 @@ static void TNAME(render_cmp_5bit)(void *sptr, unsigned burstn, unsigned npixels
 		if (ibwcount == 7) {
 			p2 = p3 = vrt->cmp.cc_5bit[!p][aindex & 31];
 		} else {
-			uint8_t c2 = *(src+2);
-			uint8_t c3 = *(src+3);
+			uint8_t c2 = src[2];
+			uint8_t c3 = src[3];
 			p2 = vrt->cmp.palette[c2];
 			p3 = vrt->cmp.palette[c3];
 		}
@@ -319,6 +325,25 @@ static void TNAME(next_line)(struct vo_render *vr, unsigned npixels) {
 	vr->pixel = (VR_PTYPE *)vr->pixel + vr->buffer_pitch;
 	vr->t = (vr->t + npixels) % vr->tmax;
 	vr->scanline++;
+}
+
+// A viewport can extend below the last scanline of a frame (notably NTSC
+// action/underscan).  Those rows may otherwise retain a previous frame's
+// pixels (e.g. after transition from 50Hz to 60Hz).  Clear any lines remaining
+// in the viewport.
+
+static void TNAME(finish_frame)(struct vo_render *vr) {
+	struct TNAME(vo_render) *vrt = (struct TNAME(vo_render) *)vr;
+	VR_PTYPE *dest = vr->pixel;
+	int y1 = vr->viewport.y + vr->viewport.h;
+	int x0 = vr->viewport.x;
+	int x1 = x0 + vr->viewport.w;
+	VR_PTYPE black = vrt->map_rgb(0, 0, 0);
+	for (int y = vr->scanline; y < y1; ++y) {
+		for (int x = x0; x < x1; ++x)
+			dest[x] = black;
+		dest += vr->buffer_pitch;
+	}
 }
 
 static void TNAME(line_to_rgb)(struct vo_render *vr, int lno, uint8_t *dest) {
